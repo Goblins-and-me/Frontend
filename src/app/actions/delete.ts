@@ -1,7 +1,11 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { signOut } from "@/auth";
+import {
+  AuthError,
+  ForbiddenError,
+  getBackendContext,
+} from "@/lib/backendAuth";
 
 export interface DeleteAccountResponse {
   status: "success";
@@ -17,42 +21,18 @@ export async function deleteUserAccount(): Promise<
   DeleteAccountResponse | DeleteAccountErrorResponse
 > {
   try {
-    const cookieStore = await cookies();
-    const accessToken = cookieStore.get("access_token")?.value;
-    const refreshToken = cookieStore.get("refresh_token")?.value;
+    const { backendUrl, headers } = await getBackendContext();
 
-    if (!accessToken) {
-      return {
-        status: "error",
-        error: "Сессия истекла. Войдите в аккаунт ещё раз.",
-      };
-    }
-
-    const cookieHeader = [
-      `access_token=${accessToken}`,
-      refreshToken ? `refresh_token=${refreshToken}` : null,
-    ]
-      .filter(Boolean)
-      .join("; ");
-
-    const response = await fetch(`${process.env.BACKEND_URL}/api/users/me`, {
+    const response = await fetch(`${backendUrl}/api/users/me`, {
       method: "DELETE",
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${accessToken}`,
-        Cookie: cookieHeader,
-      },
+      headers,
       cache: "no-store",
     });
 
     if (!response.ok) {
-      const data = await response.json().catch(() => null);
       return {
         status: "error",
-        error:
-          data?.message ||
-          data?.detail ||
-          "Не удалось удалить аккаунт. Попробуйте ещё раз.",
+        error: "Не удалось удалить аккаунт. Попробуйте ещё раз.",
       };
     }
 
@@ -63,6 +43,10 @@ export async function deleteUserAccount(): Promise<
       message: "Аккаунт успешно удалён",
     };
   } catch (error) {
+    if (error instanceof AuthError || error instanceof ForbiddenError) {
+      return { status: "error", error: error.message };
+    }
+
     if (error instanceof Error && error.message.includes("NEXT_REDIRECT")) {
       throw error;
     }

@@ -1,6 +1,7 @@
 "use server";
 
 import { signIn } from "@/auth";
+import { getBackendUrl } from "@/lib/backendAuth";
 import { RegisterSchema } from "@/lib/schemas/auth";
 import { AuthError } from "next-auth";
 
@@ -37,25 +38,21 @@ export async function registerUser(
 
   // 2. Запрос на внешний бэкенд
   try {
-    const res = await fetch(`${process.env.BACKEND_URL}/api/auth/register`, {
+    const res = await fetch(`${getBackendUrl()}/api/auth/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, phone, email, password }),
     });
 
     if (!res.ok) {
-      const data = await res.json().catch(() => null);
-
       if (res.status === 409) {
         return { message: "Пользователь с таким email уже существует" };
       }
-      return { message: data?.message || "Ошибка при регистрации" };
+      return { message: "Не удалось зарегистрироваться. Попробуйте ещё раз." };
     }
   } catch (error) {
-    return {
-      message: "Сервер временно недоступен",
-      error: error instanceof Error ? error.message : String(error),
-    };
+    console.error("Регистрация: ошибка запроса к бэкенду", error);
+    return { message: "Сервер временно недоступен" };
   }
 
   // 3. Автологин сразу после успешной регистрации

@@ -1,42 +1,24 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { redirect, useRouter } from "next/navigation";
 import {
   ArrowLeft,
   CalendarDays,
-  CakeSlice,
   Check,
-  Clock3,
-  MapPin,
   MessageSquareText,
   PackageCheck,
 } from "lucide-react";
 import Calendar from "@/components/calendar/Calendar";
-import { consumeCakeOrderDraft, type CakeOrderDraft } from "@/services/CakeOrderDraft";
-
-const defaultCake = {
-  title: "Торт «Сникерс»",
-  description: "Нежный торт со свежими ягодами.",
-  image: "/cake.png",
-  filling: "Сникерс",
-  weight: 2,
-  decor: ["Свежие ягоды"],
-  price: 67,
-};
-
-function toOrderCake(draft: CakeOrderDraft) {
-  return {
-    title: draft.title,
-    description: draft.description,
-    image: draft.image,
-    filling: draft.filling,
-    weight: draft.weight,
-    decor: draft.decor,
-    price: draft.price,
-  };
-}
+import { CreateOrderRequestSchema } from "@/lib/schemas/order";
+import {
+  clearCakeOrderDraft,
+  getCakeOrderDraft,
+  type CakeOrderDraft,
+} from "@/services/CakeOrderDraft";
+import { createOrder, getPickupAvailability } from "./actions";
 
 const dateFormatter = new Intl.DateTimeFormat("ru-RU", {
   day: "numeric",
@@ -44,38 +26,193 @@ const dateFormatter = new Intl.DateTimeFormat("ru-RU", {
   year: "numeric",
 });
 
-export default function PlacingOrder() {
+function formatDisplayDate(date: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return "";
+
+  const parsedDate = new Date(`${date}T00:00:00`);
+  return Number.isNaN(parsedDate.getTime())
+    ? ""
+    : dateFormatter.format(parsedDate);
+}
+
+function LoadingState() {
+  return (
+    <main className="grid min-h-page-below-header place-items-center bg-screen px-6">
+      <p className="text-sm text-second" role="status">
+        Проверяем выбранный торт…
+      </p>
+    </main>
+  );
+}
+
+function OrderContent() {
+  const router = useRouter();
+
+  const [cake, setCake] = useState<CakeOrderDraft | null>(null);
+  const [isDraftResolved, setIsDraftResolved] = useState(false);
+  const [draftError, setDraftError] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [inscription, setInscription] = useState("");
   const [pickupDate, setPickupDate] = useState("");
   const [showCalendar, setShowCalendar] = useState(false);
-  const [cake, setCake] = useState(defaultCake);
-  const [draftError, setDraftError] = useState("");
+  const [submitError, setSubmitError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [occupancyByDate, setOccupancyByDate] = useState<Record<string, number>>(
+    {},
+  );
+  const [availabilityError, setAvailabilityError] = useState("");
+  const [availabilityReloadKey, setAvailabilityReloadKey] = useState(0);
 
   useEffect(() => {
-    const timeoutId = window.setTimeout(() => {
+    let isCurrent = true;
+
+    // sessionStorage доступен только в браузере, поэтому читаем черновик
+    // после монтирования. Чтение без удаления переживает двойной mount в dev.
+    void Promise.resolve().then(() => {
       try {
-        const draft = consumeCakeOrderDraft();
-        if (draft) setCake(toOrderCake(draft));
+        // Черновик пишется только кнопкой «Заказать торт» на карточке товара.
+        // Прямой заход на /placing_order его не имеет и уводит в каталог.
+        const draft = getCakeOrderDraft();
+
+        if (!isCurrent) return;
+
+        if (!draft) {
+          router.replace("/");
+          return;
+        }
+
+        setCake(draft);
       } catch (error) {
         console.error("Не удалось загрузить конфигурацию торта.", error);
-        setDraftError("Не удалось загрузить выбранную конфигурацию торта.");
+        clearCakeOrderDraft();
+        if (isCurrent) {
+          setDraftError(
+            "Не удалось прочитать выбранный торт. Вернитесь в карточку товара и нажмите «Заказать торт» ещё раз.",
+          );
+        }
+      } finally {
+        if (isCurrent) setIsDraftResolved(true);
       }
-    }, 0);
+    });
 
-    return () => window.clearTimeout(timeoutId);
-  }, []);
+    return () => {
+      isCurrent = false;
+    };
+  }, [router]);
 
-  const formattedPickupDate = pickupDate
-    ? dateFormatter.format(new Date(`${pickupDate}T00:00:00`))
-    : null;
+  useEffect(() => {
+    let isCurrent = true;
+
+    getPickupAvailability()
+      .then((occupancy) => {
+        if (!isCurrent) return;
+        setAvailabilityError("");
+        setOccupancyByDate(occupancy);
+      })
+      .catch((error: unknown) => {
+        console.error("Не удалось загрузить доступность дат.", error);
+        if (isCurrent) {
+          setOccupancyByDate({});
+          setAvailabilityError(
+            error instanceof Error
+              ? error.message
+              : "Не удалось загрузить доступные даты. Попробуйте ещё раз.",
+          );
+        }
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [availabilityReloadKey]);
+
+  const formattedPickupDate = formatDisplayDate(pickupDate);
+
+  async function handleSubmit() {
+    if (!cake) return;
+
+    setSubmitError("");
+    setSuccessMessage("");
+
+    const decor = cake.decor.length > 0 ? cake.decor.join(", ") : "Без декора";
+    const fullDecor = inscription.trim()
+      ? `${decor} и надпись «${inscription.trim()}»`
+      : decor;
+
+    // Те же правила, что и на сервере: клиент получает понятную ошибку сразу.
+    const parsed = CreateOrderRequestSchema.safeParse({
+      delivery_date: pickupDate,
+      product_id: cake.productId,
+      customer_name: name,
+      customer_phone: phone,
+      filling: cake.filling,
+      decor: fullDecor,
+      weight: String(cake.weight),
+    });
+
+    if (!parsed.success) {
+      setSubmitError(
+        parsed.error.issues[0]?.message ?? "Проверьте данные заказа.",
+      );
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const result = await createOrder(parsed.data);
+
+      if (result.success) {
+        // Заказ создан — черновик больше не нужен, прямой заход будет закрыт.
+        clearCakeOrderDraft();
+        setSuccessMessage(
+          result.order?.id
+            ? `${result.message} Номер заказа: ${result.order.id}`
+            : result.message,
+        );
+      } else {
+        setSubmitError(result.message);
+      }
+    } catch (error) {
+      console.error("Не удалось отправить заказ.", error);
+      setSubmitError("Не удалось отправить заказ. Попробуйте ещё раз.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  if (!isDraftResolved || (!cake && !draftError)) {
+    redirect('/');
+  }
+
+  if (!cake) {
+    return (
+      <main className="mx-auto grid min-h-[60vh] max-w-xl place-items-center px-6 text-center">
+        <div role="alert">
+          <h1 className="text-2xl font-extrabold text-main">
+            Не удалось открыть оформление
+          </h1>
+          <p className="mt-3 text-sm leading-6 text-second">{draftError}</p>
+          <Link
+            href="/"
+            onClick={() => clearCakeOrderDraft()}
+            className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-accent px-5 text-sm font-bold text-white transition-colors hover:brightness-95"
+          >
+            Вернуться в каталог
+          </Link>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-page-below-header bg-screen px-4 py-6 text-main sm:px-8 sm:py-10">
       <div className="mx-auto w-full max-w-5xl">
         <Link
           href="/"
+          onClick={() => clearCakeOrderDraft()}
           className="mb-6 inline-flex min-h-10 items-center gap-2 rounded-full border border-border bg-white px-4 text-sm font-semibold text-second transition-colors hover:bg-card hover:text-main"
         >
           <ArrowLeft aria-hidden="true" size={16} />
@@ -161,68 +298,34 @@ export default function PlacingOrder() {
                 </div>
               </div>
 
-              <div className="flex flex-col gap-4 rounded-2xl bg-screen p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-                <div className="flex items-center gap-3">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white text-accent shadow-sm">
-                    <MapPin aria-hidden="true" size={18} />
-                  </span>
-                  <div>
-                    <p className="text-xs font-medium text-second">Самовывоз</p>
-                    <p className="mt-0.5 text-sm font-bold">
-                      {formattedPickupDate ?? "Дата ещё не выбрана"}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowCalendar(true)}
-                  aria-haspopup="dialog"
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-bold text-white transition-colors hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                >
-                  <CalendarDays aria-hidden="true" size={17} />
-                  {pickupDate ? "Изменить дату" : "Выбрать дату"}
-                </button>
-              </div>
-
-              <p className="mt-4 flex items-center gap-2 text-xs leading-5 text-second">
-                <Clock3 aria-hidden="true" className="shrink-0" size={15} />
-                Точное время самовывоза согласуем по телефону.
-              </p>
-            </section>
-
-            <section
-              aria-labelledby="inscription-heading"
-              className="rounded-3xl border border-border bg-white p-5 shadow-sm sm:p-7"
-            >
-              <div className="mb-5 flex items-start gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-card text-accent">
-                  <CakeSlice aria-hidden="true" size={19} />
+              <button
+                type="button"
+                onClick={() => setShowCalendar(true)}
+                className="flex min-h-12 w-full items-center justify-between rounded-xl border border-border bg-white px-4 text-left text-sm transition hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                <span className={formattedPickupDate ? "font-semibold" : "text-second"}>
+                  {formattedPickupDate || "Выберите дату самовывоза"}
                 </span>
-                <div>
-                  <h2 id="inscription-heading" className="text-base font-extrabold">
-                    Пожелания к заказу
-                  </h2>
-                  <p className="mt-1 text-xs leading-5 text-second">
-                    Добавьте надпись на торт, если она нужна.
-                  </p>
-                </div>
-              </div>
+                <CalendarDays aria-hidden="true" className="text-accent" size={18} />
+              </button>
 
-              <label className="grid gap-2 text-sm font-semibold text-main">
-                Надпись на торте
-                <input
-                  type="text"
-                  name="inscription"
-                  value={inscription}
-                  onChange={(event) => setInscription(event.target.value)}
-                  maxLength={60}
-                  placeholder="Например, «С днём рождения!»"
-                  className="h-12 w-full rounded-xl border border-border bg-white px-4 text-sm font-normal outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/15"
-                />
-              </label>
-              <p className="mt-2 text-right text-xs text-second">
-                {inscription.length}/60
-              </p>
+              {availabilityError && (
+                <div
+                  className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5"
+                  role="alert"
+                >
+                  <p className="text-xs font-medium text-red-700">
+                    {availabilityError}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setAvailabilityReloadKey((key) => key + 1)}
+                    className="mt-2 min-h-9 rounded-lg border border-red-300 bg-white px-3 text-xs font-bold text-red-700 transition-colors hover:bg-red-100"
+                  >
+                    Повторить
+                  </button>
+                </div>
+              )}
             </section>
           </div>
 
@@ -278,10 +381,21 @@ export default function PlacingOrder() {
                 <div className="flex items-center justify-between gap-4">
                   <dt className="text-second">Самовывоз</dt>
                   <dd className="max-w-3/5 text-right font-semibold">
-                    {formattedPickupDate ?? "Выберите дату"}
+                    {formattedPickupDate || "Выберите дату"}
                   </dd>
                 </div>
               </dl>
+
+              <label className="mt-5 grid gap-2 text-sm font-semibold text-main">
+                Надпись на торте
+                <input
+                  type="text"
+                  value={inscription}
+                  onChange={(event) => setInscription(event.target.value)}
+                  placeholder="Например, С днём рождения!"
+                  className="h-11 w-full rounded-xl border border-border bg-white px-4 text-sm font-normal outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/15"
+                />
+              </label>
 
               <div className="my-5 border-t border-dashed border-border" />
 
@@ -293,17 +407,29 @@ export default function PlacingOrder() {
               </div>
 
               {draftError && (
-                <p className="mt-3 text-sm font-medium text-red-600" role="alert">
+                <p className="mt-3 text-sm font-medium text-red-700" role="alert">
                   {draftError}
+                </p>
+              )}
+              {submitError && (
+                <p className="mt-3 text-sm font-medium text-red-700" role="alert">
+                  {submitError}
+                </p>
+              )}
+              {successMessage && (
+                <p className="mt-3 text-sm font-medium text-green-700" role="status">
+                  {successMessage}
                 </p>
               )}
 
               <button
                 type="button"
-                className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-bold text-white transition-colors hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                disabled={isSubmitting}
+                onClick={handleSubmit}
+                className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-bold text-white transition-colors hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <Check aria-hidden="true" size={17} />
-                Отправить заказ
+                {isSubmitting ? "Отправка..." : "Отправить заказ"}
               </button>
               <p className="mt-3 text-center text-xs leading-5 text-second">
                 Мы свяжемся с вами для подтверждения заказа.
@@ -311,7 +437,11 @@ export default function PlacingOrder() {
             </section>
 
             <div className="flex items-start gap-3 rounded-2xl border border-border bg-white/70 p-4 text-xs leading-5 text-second">
-              <PackageCheck aria-hidden="true" className="mt-0.5 shrink-0 text-accent" size={17} />
+              <PackageCheck
+                aria-hidden="true"
+                className="mt-0.5 shrink-0 text-accent"
+                size={17}
+              />
               <p>
                 Детали заказа и время самовывоза можно будет уточнить при
                 подтверждении.
@@ -326,8 +456,13 @@ export default function PlacingOrder() {
           onClose={() => setShowCalendar(false)}
           onSelect={setPickupDate}
           selectedDate={pickupDate || undefined}
+          occupancyByDate={occupancyByDate}
         />
       )}
     </main>
   );
+}
+
+export default function PlacingOrder() {
+  return <OrderContent />;
 }

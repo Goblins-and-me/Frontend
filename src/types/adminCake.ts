@@ -1,25 +1,8 @@
-export type AdminProductApi = {
-  id: string | number;
-  name: string;
-  images: string[];
-  description: string;
-  fillings?: string[];
-  decorations?: string[];
-  minWeight?: string | number;
-  maxWeight?: string | number;
-  cake_price: string | number;
-};
+import type { z } from "zod";
 
-export type AdminProductCreateRequest = {
-  name: string;
-  images: string[];
-  description: string;
-  fillings: string[];
-  decorations: string[];
-  minWeight: string | number;
-  maxWeight: string | number;
-  cake_price: string;
-};
+import type { AdminProductInputSchema } from "@/lib/schemas/product";
+import type { Product } from "@/types/product";
 
-
+export type AdminProductApi = Product;
+export type AdminProductCreateRequest = z.input<typeof AdminProductInputSchema>;
 export type AdminProductUpdateRequest = AdminProductCreateRequest;

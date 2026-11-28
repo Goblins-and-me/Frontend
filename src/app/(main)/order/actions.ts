@@ -1,30 +1,34 @@
 "use server";
-import type { UserOrder, OrdersApiResponse, ServerResponseOrder } from "@/types/order";
+
+import { getBackendContext } from "@/lib/backendAuth";
+import { OrdersApiResponseSchema } from "@/lib/schemas/order";
+import type { UserOrder } from "@/types/order";
 
 export async function getUserOrders(): Promise<UserOrder[]> {
-  // return mockUserOrders;
-  const response = await fetch(`${process.env.BACKEND_URL}/user/orders`);
-  if (!response.ok) {
-    throw new Error("Failed to fetch user orders");
-  }
+  const { backendUrl, headers } = await getBackendContext();
 
-   const data: OrdersApiResponse = await response.json();
-
-  const orders: UserOrder[] = data.orders.map((order: ServerResponseOrder) => {
-    const orderPrice = Number(order.order_price);
-    if (!Number.isFinite(orderPrice)) {
-      throw new Error(`Заказ ${order.id} содержит некорректную стоимость.`);
-    }
-
-    return {
-      id: order.id,
-      title: order.product.name,
-      image: order.product.image_url,
-      readyAt: order.delivery_date,
-      order_price: orderPrice,
-      status: order.order_status,
-    };
+  const response = await fetch(`${backendUrl}/user/orders`, {
+    headers,
+    cache: "no-store",
   });
 
-  return orders;
+  if (!response.ok) {
+    throw new Error("Не удалось загрузить заказы пользователя.");
+  }
+
+  const raw: unknown = await response.json();
+  const parsed = OrdersApiResponseSchema.safeParse(raw);
+
+  if (!parsed.success) {
+    throw new Error("Backend вернул заказы в неверном формате.");
+  }
+
+  return parsed.data.orders.map((order) => ({
+    id: order.id,
+    title: order.product.name,
+    image: order.product.image_url,
+    readyAt: order.delivery_date,
+    order_price: order.order_price,
+    status: order.order_status,
+  }));
 }

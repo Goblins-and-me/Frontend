@@ -1,92 +1,46 @@
 "use server";
 
-import { cookies } from "next/headers";
-import { auth } from "@/auth";
-import throwRequestError from "@/lib/throwError"
+import { getBackendContext } from "@/lib/backendAuth";
+import throwRequestError from "@/lib/throwError";
+import {
+  AdminProductInputSchema,
+  CatalogProductApiSchema,
+  toProduct,
+} from "@/lib/schemas/product";
 import type {
   AdminProductApi,
   AdminProductCreateRequest,
   AdminProductUpdateRequest,
 } from "@/types/adminCake";
 
-function isAdminProduct(value: unknown): value is AdminProductApi {
-  if (!value || typeof value !== "object") return false;
-  const product = value as Record<string, unknown>;
+function parseCreatedProduct(raw: unknown): AdminProductApi {
+  const candidate =
+    raw && typeof raw === "object" && "product" in raw ? raw.product : raw;
 
-  return (
-    (typeof product.id === "string" || typeof product.id === "number") &&
-    typeof product.name === "string" &&
-    Array.isArray(product.images) &&
-    product.images.every((image) => typeof image === "string") &&
-    typeof product.description === "string" &&
-    Array.isArray(product.fillings) &&
-    product.fillings.every((filling) => typeof filling === "string") &&
-    Array.isArray(product.decorations) &&
-    product.decorations.every((decoration) => typeof decoration === "string") &&
-    (typeof product.minWeight === "string" || typeof product.minWeight === "number") &&
-    (typeof product.maxWeight === "string" || typeof product.maxWeight === "number") &&
-    (typeof product.cake_price === "string" || typeof product.cake_price === "number")
-  );
-}
-
-async function getBackendHeaders(includeJsonContentType = false): Promise<HeadersInit> {
-  const session = await auth();
-  if (!session?.user?.is_admin) {
-    throw new Error("Недостаточно прав для управления товарами.");
+  const parsed = CatalogProductApiSchema.safeParse(candidate);
+  if (!parsed.success) {
+    throw new Error("Backend вернул созданный товар в неверном формате.");
   }
 
-  const backendUrl = process.env.BACKEND_URL;
-  if (!backendUrl) {
-    throw new Error("Не задан адрес backend-сервера (BACKEND_URL).");
-  }
-
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("access_token")?.value;
-  const refreshToken = cookieStore.get("refresh_token")?.value;
-
-  if (!accessToken) {
-    throw new Error("Сессия истекла. Войдите в аккаунт ещё раз.");
-  }
-
-  const cookieHeader = [
-    `access_token=${accessToken}`,
-    refreshToken ? `refresh_token=${refreshToken}` : null,
-  ]
-    .filter((cookie): cookie is string => cookie !== null)
-    .join("; ");
-
-  return {
-    Accept: "application/json",
-    ...(includeJsonContentType ? { "Content-Type": "application/json" } : {}),
-    Authorization: `Bearer ${accessToken}`,
-    Cookie: cookieHeader,
-  };
-}
-
-function assertValidProduct(product: AdminProductCreateRequest) {
-  const hasNonEmptyStrings = (values: string[]) =>
-    values.length > 0 && values.every((value) => value.trim() !== "");
-
-  if (!product.name.trim()) {
-    throw new Error("Укажите название товара.");
-  }
-  if (!hasNonEmptyStrings(product.images)) {
-    throw new Error("Добавьте хотя бы одно фото товара.");
-  }
-  if (!Number.isFinite(Number(product.cake_price))) {
-    throw new Error("Укажите корректную цену товара.");
-  }
+  return toProduct(parsed.data);
 }
 
 export async function createAdminProduct(
   product: AdminProductCreateRequest,
 ): Promise<AdminProductApi> {
-  assertValidProduct(product);
+  // 1. Авторизация и роль — до валидации и запроса к бэкенду.
+  const { backendUrl, headers } = await getBackendContext({
+    role: "admin",
+    json: true,
+  });
 
-  const response = await fetch(`${process.env.BACKEND_URL}/api/admin/products`, {
+  // 2. Валидация границы: лишние поля отбрасываются, значения нормализуются.
+  const input = AdminProductInputSchema.parse(product);
+
+  const response = await fetch(`${backendUrl}/api/admin/products`, {
     method: "POST",
-    headers: await getBackendHeaders(true),
-    body: JSON.stringify(product),
+    headers,
+    body: JSON.stringify(input),
     cache: "no-store",
   });
 
@@ -94,30 +48,30 @@ export async function createAdminProduct(
     throwRequestError("Не удалось создать товар", response);
   }
 
-  const data: unknown = await response.json();
-  console.log("createAdminProduct response data:", data);
-  const createdProduct =
-    data && typeof data === "object" && "product" in data ? data.product : null;
-
-  if (!isAdminProduct(createdProduct)) {
-    throw new Error("Backend вернул созданный товар в неверном формате.");
-  }
-
-  return createdProduct;
+  return parseCreatedProduct(await response.json());
 }
 
 export async function updateAdminProduct(
   id: string,
   product: AdminProductUpdateRequest,
 ): Promise<void> {
-  assertValidProduct(product);
+  const { backendUrl, headers } = await getBackendContext({
+    role: "admin",
+    json: true,
+  });
+
+  if (!id.trim()) {
+    throw new Error("Не указан товар для обновления.");
+  }
+
+  const input = AdminProductInputSchema.parse(product);
 
   const response = await fetch(
-    `${process.env.BACKEND_URL}/api/admin/products/${encodeURIComponent(id)}`,
+    `${backendUrl}/api/admin/products/${encodeURIComponent(id)}`,
     {
       method: "PUT",
-      headers: await getBackendHeaders(true),
-      body: JSON.stringify(product),
+      headers,
+      body: JSON.stringify(input),
       cache: "no-store",
     },
   );
@@ -128,15 +82,17 @@ export async function updateAdminProduct(
 }
 
 export async function deleteAdminProduct(id: string): Promise<void> {
-  if (!id) {
+  const { backendUrl, headers } = await getBackendContext({ role: "admin" });
+
+  if (!id.trim()) {
     throw new Error("Не указан товар для удаления.");
   }
 
   const response = await fetch(
-    `${process.env.BACKEND_URL}/api/admin/products/${encodeURIComponent(id)}`,
+    `${backendUrl}/api/admin/products/${encodeURIComponent(id)}`,
     {
       method: "DELETE",
-      headers: await getBackendHeaders(),
+      headers,
       cache: "no-store",
     },
   );

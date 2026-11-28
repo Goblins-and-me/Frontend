@@ -95,14 +95,22 @@ export default function RegisterPage() {
               autoComplete="new-password"
               placeholder="Придумайте пароль"
               aria-invalid={Boolean(state?.errors?.password)}
-              aria-describedby="register-password-hint"
+              aria-describedby={
+                state?.errors?.password
+                  ? "register-password-hint register-password-error"
+                  : "register-password-hint"
+              }
               required
             />
             <span className="text-xs font-normal leading-relaxed text-brand-muted" id="register-password-hint">
               Не менее 8 символов, заглавная буква и цифра
             </span>
             {state?.errors?.password && (
-              <span className="text-xs font-normal leading-relaxed text-rose-800">
+              <span
+                className="text-xs font-normal leading-relaxed text-rose-800"
+                id="register-password-error"
+                role="alert"
+              >
                 {state.errors.password[0]}
               </span>
             )}

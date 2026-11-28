@@ -1,5 +1,7 @@
 export type KnownOrderStatus = 'preparing' | 'completed' | 'cancelled' | 'ready';
-export type UserOrderStatus = KnownOrderStatus | string;
+// `string & {}` сохраняет автодополнение для известных статусов,
+// но не ломает разбор ответа бэкенда с новым статусом.
+export type UserOrderStatus = KnownOrderStatus | (string & {});
 
 export type UserOrder = {
   id: string;

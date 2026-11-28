@@ -2,80 +2,43 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from "react";
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import Image from "next/image";
 import { ChevronLeft, ChevronRight, Check } from 'lucide-react';
-import { Products } from '@/services/ProductService';
-import { getProductCard } from './actions';
-import type { ProductCard } from '@/types/productCard';
-
-const fallbackFillings = ['«Сникерс»', '«Красный бархат»', '«Манго-маракуйя»'];
-const fallbackDecorations = ['Свежие ягоды', 'Шоколадные фигуры', 'Печать фото'];
-
-const fillingPrices: Record<string, number> = {
-  snickers: 0,
-  сникерс: 0,
-  velvet: 5,
-  'красный бархат': 5,
-  mango: 8,
-  манго: 8,
-  'манго-маракуйя': 8,
-  'манго маракуйя': 8,
-};
-
-const decorationPrices: Record<string, number> = {
-  berries: 15,
-  ягоды: 15,
-  'свежие ягоды': 15,
-  figures: 20,
-  фигуры: 20,
-  'шоколадные фигуры': 20,
-  photo: 10,
-  фото: 10,
-  'печать фото': 10,
-};
+import {
+  calculateCakePrice,
+  getDecorationPrice,
+  getFillingPricePerKg,
+} from "@/domain/pricing";
+import { getProductCard } from "./actions";
+import {
+  saveCakeOrderDraft,
+  type CakeOrderDraft,
+} from "@/services/CakeOrderDraft";
+import type { Product } from "@/types/product";
 
 const priceFormatter = new Intl.NumberFormat('ru-RU', {
   maximumFractionDigits: 2,
 });
 
-function normalizeOptionName(value: string): string {
-  return value
-    .replace(/[«»"']/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLocaleLowerCase('ru-RU');
-}
-
 export default function ProductPage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
 
   const [weight, setWeight] = useState<number>(1);
-  const [filling, setFilling] = useState<string>(fallbackFillings[0]);
+  const [filling, setFilling] = useState<string>("");
   const [decor, setDecor] = useState<Record<string, boolean>>({});
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [isConfiguring, setIsConfiguring] = useState<boolean>(false);
   const [hasConfigured, setHasConfigured] = useState<boolean>(false);
 
-  const [productCard, setProductCard] = useState<ProductCard | null>(null);
+  const [productCard, setProductCard] = useState<Product | null>(null);
   const [loadedProductId, setLoadedProductId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const isLoading = loadedProductId !== id;
 
-  const staticProduct = Products.find((item) => String(item.id) === id);
-  const fallbackProduct: ProductCard | null = staticProduct
-    ? {
-        id: String(staticProduct.id),
-        name: staticProduct.name,
-        images: [staticProduct.image],
-        description: staticProduct.description,
-        fillings: [...fallbackFillings],
-        decorations: [...fallbackDecorations],
-        minWeight: 1,
-        maxWeight: 5,
-        price: staticProduct.price,
-      }
-    : null;
-  const selectedProduct = productCard ?? fallbackProduct;
+  const selectedProduct = productCard;
 
   useEffect(() => {
     let isCurrent = true;
@@ -84,25 +47,27 @@ export default function ProductPage() {
       .then((product) => {
         if (!isCurrent) return;
 
+        setLoadError(null);
         setProductCard(product);
         setIsConfiguring(false);
         setHasConfigured(false);
         setActiveImageIndex(0);
         setDecor({});
         setWeight(product?.minWeight ?? 1);
-        setFilling(product?.fillings[0] ?? '');
+        setFilling(product?.fillings[0] ?? "");
       })
       .catch((error: unknown) => {
         console.error("Не удалось загрузить карточку товара.", error);
         if (!isCurrent) return;
 
+        setLoadError("Не удалось загрузить карточку торта. Попробуйте ещё раз.");
         setProductCard(null);
         setIsConfiguring(false);
         setHasConfigured(false);
         setActiveImageIndex(0);
         setDecor({});
         setWeight(1);
-        setFilling(fallbackFillings[0]);
+        setFilling("");
       })
       .finally(() => {
         if (isCurrent) setLoadedProductId(id);
@@ -111,7 +76,7 @@ export default function ProductPage() {
     return () => {
       isCurrent = false;
     };
-  }, [id]);
+  }, [id, reloadKey]);
 
   const handleDecorChange = (name: string) => {
     setDecor((current) => ({ ...current, [name]: !current[name] }));
@@ -138,8 +103,25 @@ export default function ProductPage() {
   if (!selectedProduct) {
     return (
       <main className="mx-auto flex min-h-[60vh] max-w-3xl flex-col items-center justify-center gap-4 px-6 text-center">
-        <h1 className="text-2xl font-bold text-main">Торт не найден</h1>
-        <p className="text-second">Возможно, товар был удален или ссылка устарела.</p>
+        <h1 className="text-2xl font-bold text-main">
+          {loadError ? "Не удалось загрузить торт" : "Торт не найден"}
+        </h1>
+        <p className="text-second" role={loadError ? "alert" : undefined}>
+          {loadError ?? "Возможно, товар был удалён или ссылка устарела."}
+        </p>
+        {loadError && (
+          <button
+            type="button"
+            onClick={() => {
+              setLoadError(null);
+              setLoadedProductId(null);
+              setReloadKey((key) => key + 1);
+            }}
+            className="rounded-xl bg-brand-accent px-5 py-3 text-sm font-bold text-white transition-colors hover:brightness-95"
+          >
+            Повторить
+          </button>
+        )}
         <Link href="/" className="font-semibold text-accent hover:underline">
           Вернуться в каталог
         </Link>
@@ -156,7 +138,6 @@ export default function ProductPage() {
     Number.isFinite(productPrice) && productPrice > 0
       ? productPrice / minWeight
       : 60;
-  const fillingExtraPerKg = fillingPrices[normalizeOptionName(filling)] ?? 0;
 
   const productImages = selectedProduct.images;
 
@@ -172,31 +153,48 @@ export default function ProductPage() {
     );
   };
 
-  const calculatePrice = (): number => {
-    const decorationsCost = decorations.reduce(
-      (total, item) =>
-        decor[item]
-          ? total + (decorationPrices[normalizeOptionName(item)] ?? 0)
-          : total,
-      0,
-    );
+  const calculatePrice = (): number =>
+    calculateCakePrice({
+      productPrice,
+      minWeight,
+      weight,
+      filling,
+      selectedDecorations: decorations.filter((item) => decor[item]),
+    });
 
-    return Math.round((basePricePerKg + fillingExtraPerKg) * weight + decorationsCost);
-  };
-
-  const priceText = `${priceFormatter.format(
+  const currentPrice =
     isConfiguring || hasConfigured
       ? calculatePrice()
       : Number.isFinite(productPrice)
         ? productPrice
-        : 0,
-  )} BYN`;
+        : 0;
+
+  const priceText = `${priceFormatter.format(currentPrice)} BYN`;
 
   const product = {
     title: selectedProduct.name,
     description: selectedProduct.description,
     price_sea: priceText,
   };
+
+  function handleOrder() {
+    if (!selectedProduct) return;
+
+    // Черновик сохраняется до перехода: placing_order не знает о товаре иначе.
+    const draft: CakeOrderDraft = {
+      productId: selectedProduct.id,
+      title: selectedProduct.name,
+      description: selectedProduct.description,
+      image: productImages[0] ?? "/cake.png",
+      weight,
+      filling: filling || selectedProduct.fillings[0] || "",
+      decor: decorations.filter((item) => decor[item]),
+      price: currentPrice,
+    };
+
+    saveCakeOrderDraft(draft);
+    router.push("/placing_order");
+  }
 
   return (
     <div className="mx-auto w-full max-w-xl bg-screen antialiased md:max-w-3xl lg:max-w-7xl">
@@ -331,7 +329,7 @@ export default function ProductPage() {
                     <div className="space-y-2">
                       {fillings.map((fillingItem) => {
                         const isSelected = filling === fillingItem;
-                        const extra = fillingPrices[normalizeOptionName(fillingItem)] ?? 0;
+                        const extra = getFillingPricePerKg(fillingItem);
                         return (
                           <button
                             key={fillingItem}
@@ -364,7 +362,7 @@ export default function ProductPage() {
                     <div className="space-y-3">
                       {decorations.map((decorItem) => {
                         const isChecked = Boolean(decor[decorItem]);
-                        const extra = decorationPrices[normalizeOptionName(decorItem)] ?? 0;
+                        const extra = getDecorationPrice(decorItem);
                         return (
                           <label key={decorItem} className="flex items-center justify-between cursor-pointer group">
                             <div className="flex items-center gap-3">
@@ -426,9 +424,13 @@ export default function ProductPage() {
                 <span className="mb-0.5 text-xs font-bold uppercase tracking-wider text-neutral-400">Стоимость:</span>
                 <span className="text-lg font-black text-main leading-none">{product.price_sea}</span>
               </div>
-              <Link href="/placing_order" className="rounded-2xl bg-accent px-6 py-3.5 text-sm font-bold tracking-wide text-white shadow-sm transition-all duration-200 hover:opacity-90 active:scale-95 lg:whitespace-nowrap">
+              <button
+                type="button"
+                onClick={handleOrder}
+                className="rounded-2xl bg-accent px-6 py-3.5 text-sm font-bold tracking-wide text-white shadow-sm transition-all duration-200 hover:opacity-90 active:scale-95 lg:whitespace-nowrap"
+              >
                 Заказать торт
-              </Link>
+              </button>
             </footer>
           </div>
         </div>

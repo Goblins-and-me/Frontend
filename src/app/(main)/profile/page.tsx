@@ -1,7 +1,7 @@
 import { auth, signOut } from "@/auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { CakeSlice, LogOut, Mail, ShoppingBag, UserRound } from "lucide-react";
+import { LogOut, Mail, ShoppingBag, UserRound } from "lucide-react";
 import DeleteAccountModal from "@/components/profile/DeleteAccountModal";
 
 export default async function ProfilePage() {

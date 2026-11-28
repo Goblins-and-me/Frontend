@@ -1,23 +1,7 @@
-export type ProductCardApi = {
-  id: string | number;
-  name: string;
-  images: string[];
-  description: string;
-  available_fillings?: string[];
-  available_decors?: string[];
-  minWeight?: string | number;
-  maxWeight?: string | number;
-  cake_price: string | number;
-};
+import type { z } from "zod";
 
-export type ProductCard = {
-  id: string;
-  name: string;
-  images: string[];
-  description: string;
-  fillings: string[];
-  decorations: string[];
-  minWeight: number;
-  maxWeight: number;
-  price: number;
-};
+import type { ProductCardApiSchema } from "@/lib/schemas/product";
+import type { Product } from "@/types/product";
+
+export type ProductCardApi = z.infer<typeof ProductCardApiSchema>;
+export type ProductCard = Product;

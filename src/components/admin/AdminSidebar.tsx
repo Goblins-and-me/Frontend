@@ -27,6 +27,7 @@ export default function AdminSidebar() {
           <Link
             key={item.href}
             href={item.href}
+            aria-current={isActive ? "page" : undefined}
             className={`w-full py-4 flex flex-col items-center justify-center gap-2 rounded-2xl transition-all duration-200
               ${
                 isActive

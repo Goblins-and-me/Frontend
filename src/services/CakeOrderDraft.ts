@@ -1,5 +1,5 @@
 export type CakeOrderDraft = {
-  productId: number;
+  productId: string;
   title: string;
   description: string;
   image: string;
@@ -16,15 +16,19 @@ function isCakeOrderDraft(value: unknown): value is CakeOrderDraft {
 
   const draft = value as Record<string, unknown>;
   return (
-    typeof draft.productId === "number" &&
+    typeof draft.productId === "string" &&
+    draft.productId.length > 0 &&
     typeof draft.title === "string" &&
     typeof draft.description === "string" &&
     typeof draft.image === "string" &&
     typeof draft.weight === "number" &&
+    Number.isFinite(draft.weight) &&
+    draft.weight > 0 &&
     typeof draft.filling === "string" &&
     Array.isArray(draft.decor) &&
     draft.decor.every((item) => typeof item === "string") &&
-    typeof draft.price === "number"
+    typeof draft.price === "number" &&
+    Number.isFinite(draft.price)
   );
 }
 
@@ -32,7 +36,12 @@ export function saveCakeOrderDraft(draft: CakeOrderDraft) {
   window.sessionStorage.setItem(storageKey, JSON.stringify(draft));
 }
 
-export function consumeCakeOrderDraft(): CakeOrderDraft | null {
+/**
+ * Прочитать черновик, не удаляя его. Чтение идемпотентно: React в dev
+ * монтирует эффекты дважды, поэтому удаление при чтении потеряло бы товар
+ * между первым и вторым проходом.
+ */
+export function getCakeOrderDraft(): CakeOrderDraft | null {
   const serializedDraft = window.sessionStorage.getItem(storageKey);
   if (!serializedDraft) return null;
 
@@ -49,6 +58,17 @@ export function consumeCakeOrderDraft(): CakeOrderDraft | null {
     throw new Error("Настройки торта для заказа имеют неверный формат.");
   }
 
-  window.sessionStorage.removeItem(storageKey);
   return parsedDraft;
+}
+
+/** Забрать черновик: используется после успешной отправки заказа. */
+export function consumeCakeOrderDraft(): CakeOrderDraft | null {
+  const draft = getCakeOrderDraft();
+  if (draft) clearCakeOrderDraft();
+  return draft;
+}
+
+/** Удалить битый или более ненужный черновик. */
+export function clearCakeOrderDraft() {
+  window.sessionStorage.removeItem(storageKey);
 }

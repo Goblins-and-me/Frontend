@@ -1,54 +1,15 @@
 "use server";
 
-import type { Cake } from "@/types/cakes";
+import { z } from "zod";
+
 import throwRequestError from "@/lib/throwError";
+import {
+  CatalogProductApiSchema,
+  toProduct,
+} from "@/lib/schemas/product";
+import type { Product } from "@/types/product";
 
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
-}
-
-function isOptionalStringArray(value: unknown): boolean {
-  return value === undefined || isStringArray(value);
-}
-
-function isOptionalWeight(value: unknown): boolean {
-  return (
-    value === undefined ||
-    (typeof value === "string" &&
-      value.trim() !== "" &&
-      Number.isFinite(Number(value))) ||
-    (typeof value === "number" && Number.isFinite(value))
-  );
-}
-
-function isCake(value: unknown): value is Cake {
-  if (!value || typeof value !== "object") return false;
-  const product = value as Record<string, unknown>;
-
-  const hasImage =
-    typeof product.image_url === "string" ||
-    (isStringArray(product.images) && product.images.length > 0);
-
-  return (
-    (typeof product.id === "string" ||
-      (typeof product.id === "number" && Number.isFinite(product.id))) &&
-    typeof product.name === "string" &&
-    hasImage &&
-    typeof product.description === "string" &&
-    ((typeof product.cake_price === "string" &&
-      product.cake_price.trim() !== "" &&
-      Number.isFinite(Number(product.cake_price))) ||
-      (typeof product.cake_price === "number" &&
-        Number.isFinite(product.cake_price))) &&
-    isOptionalStringArray(product.images) &&
-    isOptionalStringArray(product.fillings) &&
-    isOptionalStringArray(product.decorations) &&
-    isOptionalWeight(product.minWeight) &&
-    isOptionalWeight(product.maxWeight)
-  );
-}
-
-export async function fetchAdminProducts(): Promise<Cake[]> {
+export async function fetchAdminProducts(): Promise<Product[]> {
   const backendUrl = process.env.BACKEND_URL;
   if (!backendUrl) {
     throw new Error("Не задан адрес backend-сервера (BACKEND_URL).");
@@ -64,26 +25,17 @@ export async function fetchAdminProducts(): Promise<Cake[]> {
     throwRequestError("Не удалось загрузить каталог товаров", response);
   }
 
-  const data: unknown = await response.json();
-  console.log("Backend вернул каталог товаров:", data);
-  const products =
-    Array.isArray(data)
-      ? data
-      : data && typeof data === "object" && "items" in data
-      ? data.items
+  const raw: unknown = await response.json();
+  const products = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === "object" && "items" in raw
+      ? raw.items
       : null;
 
-  if (!Array.isArray(products)) {
+  const parsed = z.array(CatalogProductApiSchema).safeParse(products);
+  if (!parsed.success) {
     throw new Error("Backend вернул каталог товаров в неверном формате.");
   }
 
-  const cakes: Cake[] = [];
-  for (const product of products) {
-    if (!isCake(product)) {
-      throw new Error("Backend вернул товар в неверном формате.");
-    }
-    cakes.push(product);
-  }
-
-  return cakes;
+  return parsed.data.map(toProduct);
 }

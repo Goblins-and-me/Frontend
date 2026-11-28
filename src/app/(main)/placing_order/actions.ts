@@ -1,0 +1,117 @@
+"use server";
+
+import type { z } from "zod";
+
+import {
+  AuthError,
+  ForbiddenError,
+  getBackendContext,
+} from "@/lib/backendAuth";
+import {
+  CreateOrderRequestSchema,
+  CreateOrderResponseSchema,
+  OrderAvailabilitySchema,
+  type CreateOrderRequest,
+} from "@/lib/schemas/order";
+
+export type CreateOrderResult = {
+  success: boolean;
+  message: string;
+  errorCode?: string;
+  order?: z.infer<typeof CreateOrderResponseSchema>["order"];
+};
+
+function getErrorMessage(error: unknown): string {
+  if (error instanceof AuthError || error instanceof ForbiddenError) {
+    return error.message;
+  }
+
+  return "Сервер временно недоступен. Попробуйте ещё раз.";
+}
+
+export async function createOrder(
+  payload: CreateOrderRequest,
+): Promise<CreateOrderResult> {
+  // Валидация границы: клиентский ввод не считается доверенным.
+  const input = CreateOrderRequestSchema.safeParse(payload);
+
+  if (!input.success) {
+    return {
+      success: false,
+      message: input.error.issues[0]?.message ?? "Проверьте данные заказа.",
+    };
+  }
+
+  try {
+    // Сессия, роль и backend-заголовки — через единый DAL.
+    const { backendUrl, headers } = await getBackendContext({ json: true });
+
+    const response = await fetch(`${backendUrl}/api/orders`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(input.data),
+      cache: "no-store",
+    });
+
+    const raw: unknown = await response.json().catch(() => null);
+    const parsed = CreateOrderResponseSchema.safeParse(raw);
+
+    if (!parsed.success) {
+      return {
+        success: false,
+        message: "Бэкенд вернул неверный ответ при создании заказа.",
+      };
+    }
+
+    if (!response.ok || parsed.data.status === "error") {
+      return {
+        success: false,
+        message: parsed.data.message || `Ошибка сервера (${response.status})`,
+        errorCode: parsed.data.error_code,
+      };
+    }
+
+    return {
+      success: true,
+      message: parsed.data.message,
+      order: parsed.data.order,
+    };
+  } catch (error) {
+    console.error("Не удалось создать заказ.", error);
+    return { success: false, message: getErrorMessage(error) };
+  }
+}
+
+export async function getPickupAvailability(): Promise<Record<string, number>> {
+  // Путь настраивается переменной окружения; по умолчанию публичный API доступности.
+  const configuredPath = process.env.BACKEND_AVAILABILITY_PATH;
+  const path =
+    configuredPath?.startsWith("/") && !configuredPath.startsWith("//")
+      ? configuredPath
+      : "/api/orders/availability";
+
+  try {
+    const { backendUrl, headers } = await getBackendContext();
+
+    const response = await fetch(`${backendUrl}${path}`, {
+      headers,
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+
+    const parsed = OrderAvailabilitySchema.safeParse(await response.json());
+    if (!parsed.success) {
+      throw new Error("Неверный формат ответа доступности дат.");
+    }
+
+    return parsed.data;
+  } catch (error) {
+    console.error("Не удалось загрузить доступность дат.", error);
+    throw new Error(
+      "Не удалось загрузить доступные даты самовывоза. Попробуйте ещё раз.",
+    );
+  }
+}
