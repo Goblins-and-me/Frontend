@@ -4,8 +4,12 @@ export type CakeOrderDraft = {
   description: string;
   image: string;
   weight: number;
-  filling: string;
-  decor: string[];
+  /** ID начинки из карточки товара (бэкенд принимает `filling_id`). */
+  fillingId: string;
+  fillingName: string;
+  /** ID декора из карточки товара (бэкенд принимает один `decoration_id`). */
+  decorationId: string | null;
+  decorationName: string | null;
   price: number;
 };
 
@@ -24,9 +28,11 @@ function isCakeOrderDraft(value: unknown): value is CakeOrderDraft {
     typeof draft.weight === "number" &&
     Number.isFinite(draft.weight) &&
     draft.weight > 0 &&
-    typeof draft.filling === "string" &&
-    Array.isArray(draft.decor) &&
-    draft.decor.every((item) => typeof item === "string") &&
+    typeof draft.fillingId === "string" &&
+    typeof draft.fillingName === "string" &&
+    (draft.decorationId === null || typeof draft.decorationId === "string") &&
+    (draft.decorationName === null ||
+      typeof draft.decorationName === "string") &&
     typeof draft.price === "number" &&
     Number.isFinite(draft.price)
   );

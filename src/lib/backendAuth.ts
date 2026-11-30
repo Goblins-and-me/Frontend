@@ -2,6 +2,9 @@ import "server-only";
 
 import { cookies } from "next/headers";
 import { auth } from "@/auth";
+import { getBackendUrl } from "@/lib/backendUrl";
+
+export { getBackendUrl };
 
 export class AuthError extends Error {
   constructor(message = "Сессия истекла. Войдите в аккаунт ещё раз.") {
@@ -42,14 +45,34 @@ type BackendContextOptions = {
   json?: boolean;
 };
 
-export function getBackendUrl(): string {
-  const backendUrl = process.env.BACKEND_URL;
+/**
+ * Заголовки для публичных (или необязательно авторизованных) запросов к бэкенду.
+ * Если пользователь вошёл — токен прикладывается, но сессия не требуется.
+ */
+export async function getBackendRequestContext({
+  json = false,
+}: Omit<BackendContextOptions, "role"> = {}) {
+  const backendUrl = getBackendUrl();
+  const cookieStore = await cookies();
+  const accessToken = cookieStore.get("access_token")?.value;
+  const refreshToken = cookieStore.get("refresh_token")?.value;
 
-  if (!backendUrl) {
-    throw new Error("Не задан адрес backend-сервера (BACKEND_URL).");
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    ...(json ? { "Content-Type": "application/json" } : {}),
+  };
+
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
+    headers.Cookie = [
+      `access_token=${accessToken}`,
+      refreshToken ? `refresh_token=${refreshToken}` : null,
+    ]
+      .filter(Boolean)
+      .join("; ");
   }
 
-  return backendUrl;
+  return { backendUrl, headers };
 }
 
 /**
@@ -61,31 +84,15 @@ export async function getBackendContext({
   json = false,
 }: BackendContextOptions = {}) {
   const user = role === "admin" ? await requireAdmin() : await requireUser();
-  const backendUrl = getBackendUrl();
+  const { backendUrl, headers } = await getBackendRequestContext({ json });
 
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("access_token")?.value;
-
-  if (!accessToken) {
+  if (!headers.Authorization) {
     throw new AuthError();
   }
-
-  const refreshToken = cookieStore.get("refresh_token")?.value;
-  const cookie = [
-    `access_token=${accessToken}`,
-    refreshToken ? `refresh_token=${refreshToken}` : null,
-  ]
-    .filter(Boolean)
-    .join("; ");
 
   return {
     user,
     backendUrl,
-    headers: {
-      Accept: "application/json",
-      ...(json ? { "Content-Type": "application/json" } : {}),
-      Authorization: `Bearer ${accessToken}`,
-      Cookie: cookie,
-    },
+    headers,
   };
 }

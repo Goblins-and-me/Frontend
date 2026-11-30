@@ -1,5 +1,6 @@
 "use server";
 
+import { getBackendRequestContext } from "@/lib/backendAuth";
 import throwRequestError from "@/lib/throwError";
 import {
   ProductCardApiSchema,
@@ -10,16 +11,13 @@ import type { Product } from "@/types/product";
 export async function getProductCard(id: string): Promise<Product | null> {
   if (!id.trim()) return null;
 
-  const backendUrl = process.env.BACKEND_URL;
-  if (!backendUrl) {
-    throw new Error("Не задан адрес backend-сервера (BACKEND_URL).");
-  }
+  const { backendUrl, headers } = await getBackendRequestContext();
 
   const response = await fetch(
     `${backendUrl}/api/products/${encodeURIComponent(id)}`,
     {
       method: "GET",
-      headers: { Accept: "application/json" },
+      headers,
       cache: "no-store",
     },
   );

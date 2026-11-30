@@ -97,6 +97,38 @@ export function calculateCakePrice({
   return Math.round((basePricePerKg + fillingExtraPerKg) * weight + decorationsCost);
 }
 
+type CalculateConfiguredPriceInput = {
+  /** Базовая цена торта из карточки (умножается на вес). */
+  basePrice: number;
+  weight: number;
+  /** Надбавка за начинку (фиксированная сумма). */
+  fillingPrice?: number;
+  /** Надбавка за декор (фиксированная сумма). */
+  decorationPrice?: number;
+};
+
+/**
+ * Цена по актуальному контракту бэкенда:
+ * `cake_price * weight + filling.price + decoration.price`.
+ */
+export function calculateConfiguredPrice({
+  basePrice,
+  weight,
+  fillingPrice = 0,
+  decorationPrice = 0,
+}: CalculateConfiguredPriceInput): number {
+  const safeBase = Number.isFinite(basePrice) && basePrice > 0 ? basePrice : 0;
+  const safeWeight = Number.isFinite(weight) && weight > 0 ? weight : 0;
+  const safeFilling = Number.isFinite(fillingPrice) ? fillingPrice : 0;
+  const safeDecoration = Number.isFinite(decorationPrice) ? decorationPrice : 0;
+
+  return (
+    Math.round(
+      (safeBase * safeWeight + safeFilling + safeDecoration) * 100,
+    ) / 100
+  );
+}
+
 /** Обратная совместимость для старого неиспользуемого расчёта в админке. */
 export function calculateAdminCakePrice(
   weight: number,

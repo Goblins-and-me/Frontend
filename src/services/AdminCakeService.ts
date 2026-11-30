@@ -1,6 +1,6 @@
-import { updateAdminProduct } from "@/app/(admin)/admin/product_card/[id]/actions";
-import { fetchAdminProducts } from "@/lib/galary";
-import type { AdminProductUpdateRequest } from "@/types/adminCake";
+import { updateAdminProductWithOptions } from "@/app/(admin)/admin/product_card/[id]/actions";
+import { fetchAdminProducts, fetchProductById } from "@/lib/galary";
+import type { CatalogProductWriteInput } from "@/lib/schemas/product";
 import type { Product } from "@/types/product";
 
 export {
@@ -15,8 +15,10 @@ export type AdminCakeValues = {
   description: string;
   price: number;
   images: string[];
-  fillings: string[];
-  decorations: string[];
+  /** ID начинок из справочника бэкенда. */
+  fillingIds: string[];
+  /** ID декора из справочника бэкенда. */
+  decorationIds: string[];
   minWeight: string;
   maxWeight: string;
 };
@@ -37,8 +39,12 @@ function toAdminCake(product: Product): AdminCake {
     price: product.price,
     images: product.images,
     image: product.images[0] ?? "",
-    fillings: product.fillings,
-    decorations: product.decorations,
+    fillingIds: product.fillingOptions
+      .map((option) => option.id)
+      .filter(Boolean),
+    decorationIds: product.decorationOptions
+      .map((option) => option.id)
+      .filter(Boolean),
     minWeight,
     maxWeight: String(maxWeight),
   };
@@ -50,26 +56,26 @@ export async function listAdminCakes(): Promise<AdminCake[]> {
 }
 
 export async function getAdminCake(id: string): Promise<AdminCake | null> {
-  const cakes = await listAdminCakes();
-  return cakes.find((cake) => cake.id === id) ?? null;
+  const product = await fetchProductById(id);
+  return product ? toAdminCake(product) : null;
 }
 
 export async function saveAdminCake(
   id: string,
   values: AdminCakeValues,
 ): Promise<AdminCake> {
-  const product: AdminProductUpdateRequest = {
+  const product: CatalogProductWriteInput = {
     name: values.name,
     images: values.images,
     description: values.description,
-    fillings: values.fillings,
-    decorations: values.decorations,
+    filling_ids: values.fillingIds,
+    decoration_ids: values.decorationIds,
     minWeight: values.minWeight,
     maxWeight: values.maxWeight,
     cake_price: String(values.price),
   };
 
-  await updateAdminProduct(id, product);
+  await updateAdminProductWithOptions(id, product);
 
   return {
     ...values,

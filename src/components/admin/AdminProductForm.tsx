@@ -5,9 +5,9 @@ import Link from "next/link";
 import { CldUploadWidget } from "next-cloudinary";
 import {
   ArrowLeft,
+  Check,
   Plus,
   Save,
-  Trash,
   Upload,
   X,
 } from "lucide-react";
@@ -19,8 +19,11 @@ import {
   type ReactNode,
 } from "react";
 import { listCloudnaryImage } from "@/app/(admin)/admin/product_card/actions";
+import { loadDecorations } from "@/app/actions/decorations";
+import { loadFillings } from "@/app/actions/fillings";
 import UploadImages from "@/components/catalog/UploadImages";
 import type { AdminCakeValues } from "@/services/AdminCakeService";
+import type { CatalogOption, Filling, Decoration } from "@/types/catalogOption";
 import type { LoadImageType } from "@/types/loadImageType";
 
 const isCloudinaryConfigured = Boolean(
@@ -40,8 +43,8 @@ export const emptyProductValues: AdminCakeValues = {
   description: "",
   price: 0,
   images: [],
-  fillings: [""],
-  decorations: [""],
+  fillingIds: [],
+  decorationIds: [],
   minWeight: "1",
   maxWeight: "5",
 };
@@ -69,19 +72,13 @@ function extractImageUrls(result: unknown): string[] {
 }
 
 export function validateProductValues(values: AdminCakeValues): string | null {
-  const fillings = values.fillings.map((item) => item.trim()).filter(Boolean);
-  const decorations = values.decorations
-    .map((item) => item.trim())
-    .filter(Boolean);
   const minWeight = Number(values.minWeight);
   const maxWeight = Number(values.maxWeight);
 
   if (!values.name.trim()) return "Укажите название товара.";
   if (values.images.length === 0) return "Добавьте хотя бы одно фото торта.";
-  if (fillings.length === 0) return "Укажите хотя бы одну начинку.";
-  if (decorations.length === 0) return "Укажите хотя бы один вариант декора.";
-  if (!Number.isFinite(values.price) || values.price < 0) {
-    return "Укажите корректную цену товара.";
+  if (!Number.isFinite(values.price) || values.price <= 0) {
+    return "Укажите цену товара больше нуля.";
   }
   if (
     !Number.isFinite(minWeight) ||
@@ -100,8 +97,12 @@ export function cleanProductValues(values: AdminCakeValues): AdminCakeValues {
     ...values,
     name: values.name.trim(),
     description: values.description.trim(),
-    fillings: values.fillings.map((item) => item.trim()).filter(Boolean),
-    decorations: values.decorations.map((item) => item.trim()).filter(Boolean),
+    fillingIds: Array.from(new Set(values.fillingIds.map((id) => id.trim()))).filter(
+      Boolean,
+    ),
+    decorationIds: Array.from(
+      new Set(values.decorationIds.map((id) => id.trim())),
+    ).filter(Boolean),
   };
 }
 
@@ -149,70 +150,117 @@ function Section({
   );
 }
 
-function OptionList({
-  values,
+const optionPriceFormatter = new Intl.NumberFormat("ru-RU", {
+  maximumFractionDigits: 2,
+});
+
+function OptionPicker({
+  options,
+  selectedIds,
   label,
-  placeholder,
+  isLoading,
+  error,
   onChange,
 }: {
-  values: string[];
+  options: CatalogOption[];
+  selectedIds: string[];
   label: string;
-  placeholder: string;
-  onChange: (values: string[]) => void;
+  isLoading: boolean;
+  error: string;
+  onChange: (ids: string[]) => void;
 }) {
-  const lowerLabel = label.toLocaleLowerCase("ru-RU");
+  const selected = new Set(selectedIds);
+
+  if (isLoading) {
+    return (
+      <p className="rounded-xl border border-border bg-white px-4 py-4 text-xs text-brand-muted">
+        Загружаем {label.toLocaleLowerCase("ru-RU")}…
+      </p>
+    );
+  }
+
+  if (error) {
+    return (
+      <p
+        className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs leading-relaxed text-rose-800"
+        role="alert"
+      >
+        {error}
+      </p>
+    );
+  }
+
+  if (options.length === 0) {
+    return (
+      <p className="rounded-xl border border-dashed border-border bg-white px-4 py-6 text-center text-xs leading-relaxed text-brand-muted">
+        Справочник пуст. Добавьте {label.toLocaleLowerCase("ru-RU")} в разделе
+        «Настройки».
+      </p>
+    );
+  }
 
   return (
-    <>
-      <div className="grid gap-2.5">
-        {values.map((value, index) => (
-          <label key={index} className="grid gap-1.5">
-            <span className="text-xs font-bold text-brand-muted">
-              {label} {index + 1}
-            </span>
-            <span className="flex gap-2">
+    <div className="grid gap-2">
+      {options.map((option) => {
+        const isSelected = selected.has(option.id);
+
+        return (
+          <label
+            key={option.id}
+            className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition-colors ${
+              isSelected
+                ? "border-brand-outline bg-card"
+                : "border-border bg-white hover:bg-brand-soft"
+            }`}
+          >
+            <span className="flex min-w-0 items-center gap-3">
               <input
-                type="text"
-                value={value}
-                onChange={(event) =>
+                type="checkbox"
+                checked={isSelected}
+                onChange={() =>
                   onChange(
-                    values.map((item, itemIndex) =>
-                      itemIndex === index ? event.target.value : item,
-                    ),
+                    isSelected
+                      ? selectedIds.filter((id) => id !== option.id)
+                      : [...selectedIds, option.id],
                   )
                 }
-                maxLength={100}
-                placeholder={placeholder}
-                className="h-11 min-w-0 flex-1 rounded-xl border border-border bg-white px-3 text-sm text-brand-ink outline-none transition placeholder:text-brand-quiet focus:border-brand-outline focus:ring-4 focus:ring-brand-outline/15"
+                className="hidden"
               />
-              <button
-                type="button"
-                onClick={() =>
-                  onChange(
-                    values.length > 1
-                      ? values.filter((_, itemIndex) => itemIndex !== index)
-                      : [""],
-                  )
-                }
-                aria-label={`Удалить ${lowerLabel} ${index + 1}`}
-                className="grid size-11 flex-none place-items-center rounded-xl border border-border bg-white text-brand-subtle transition-colors hover:bg-brand-soft"
+              <span
+                className={`grid size-5 flex-none place-items-center rounded-md border transition-colors ${
+                  isSelected
+                    ? "border-brand-accent bg-brand-accent"
+                    : "border-border bg-white"
+                }`}
               >
-                <Trash aria-hidden="true" size={16} />
-              </button>
+                {isSelected && (
+                  <Check
+                    aria-hidden="true"
+                    className="size-3.5 text-white"
+                    strokeWidth={3}
+                  />
+                )}
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-bold text-brand-ink">
+                  {option.name}
+                </span>
+                {option.description && (
+                  <span className="block truncate text-xs text-brand-muted">
+                    {option.description}
+                  </span>
+                )}
+              </span>
+            </span>
+            <span className="flex-none text-xs font-bold text-brand-muted">
+              {option.price > 0
+                ? `+${optionPriceFormatter.format(option.price)} BYN`
+                : "Бесплатно"}
             </span>
           </label>
-        ))}
-      </div>
-
-      <button
-        type="button"
-        onClick={() => onChange([...values, ""])}
-        className={secondaryButtonClassName}
-      >
-        <Plus aria-hidden="true" size={16} />
-        Добавить {lowerLabel}
-      </button>
-    </>
+        );
+      })}
+    </div>
   );
 }
 
@@ -234,6 +282,43 @@ export default function AdminProductForm({
   const [cloudinaryImages, setCloudinaryImages] = useState<LoadImageType[]>(
     [],
   );
+  const [fillingOptions, setFillingOptions] = useState<Filling[]>([]);
+  const [decorationOptions, setDecorationOptions] = useState<Decoration[]>([]);
+  const [isOptionsLoading, setIsOptionsLoading] = useState(true);
+  const [optionsError, setOptionsError] = useState("");
+
+  useEffect(() => {
+    let isCurrent = true;
+
+    Promise.allSettled([loadFillings(), loadDecorations()]).then(
+      ([fillingsResult, decorationsResult]) => {
+        if (!isCurrent) return;
+
+        if (fillingsResult.status === "fulfilled") {
+          setFillingOptions(fillingsResult.value);
+        }
+        if (decorationsResult.status === "fulfilled") {
+          setDecorationOptions(decorationsResult.value);
+        }
+
+        const rejected = [fillingsResult, decorationsResult].find(
+          (result) => result.status === "rejected",
+        );
+        if (rejected) {
+          console.error("Не удалось загрузить справочники начинок и декора.", rejected.reason);
+          setOptionsError(
+            "Не удалось загрузить справочники начинок и декора. Обновите страницу.",
+          );
+        }
+
+        setIsOptionsLoading(false);
+      },
+    );
+
+    return () => {
+      isCurrent = false;
+    };
+  }, []);
 
   useEffect(() => {
     let isCurrent = true;
@@ -320,7 +405,7 @@ export default function AdminProductForm({
             <p className="mt-2 text-sm leading-relaxed text-brand-subtle">
               {isEdit
                 ? "Меняйте фото, начинки, декор и вес — лишнее можно удалить, нужное добавить."
-                : "Загрузите несколько фото, перечислите начинки и варианты декора — остальное заполним мы."}
+                : "Загрузите несколько фото, выберите начинки и декор из справочника — остальное заполним мы."}
             </p>
           </div>
           {headerAction}
@@ -501,13 +586,15 @@ export default function AdminProductForm({
               titleId={fillingsTitleId}
               number="03"
               title="Начинки"
-              hint="Введите название каждой начинки"
+              hint="Выберите доступные начинки из справочника"
             >
-              <OptionList
-                values={values.fillings}
-                label="Начинка"
-                placeholder="Например, «Сникерс»"
-                onChange={(fillings) => updateValue("fillings", fillings)}
+              <OptionPicker
+                options={fillingOptions}
+                selectedIds={values.fillingIds}
+                label="Начинки"
+                isLoading={isOptionsLoading}
+                error={optionsError}
+                onChange={(fillingIds) => updateValue("fillingIds", fillingIds)}
               />
             </Section>
 
@@ -515,13 +602,17 @@ export default function AdminProductForm({
               titleId={decorationsTitleId}
               number="04"
               title="Декор"
-              hint="Введите название каждого варианта декора"
+              hint="Выберите доступные варианты декора из справочника"
             >
-              <OptionList
-                values={values.decorations}
+              <OptionPicker
+                options={decorationOptions}
+                selectedIds={values.decorationIds}
                 label="Декор"
-                placeholder="Например, свежие ягоды"
-                onChange={(decorations) => updateValue("decorations", decorations)}
+                isLoading={isOptionsLoading}
+                error={optionsError}
+                onChange={(decorationIds) =>
+                  updateValue("decorationIds", decorationIds)
+                }
               />
             </Section>
 

@@ -2,7 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Gauge, Calendar, Image as GalleryIcon, ShoppingBag, Users } from "lucide-react";
+import {
+  Calendar,
+  CalendarOff,
+  Gauge,
+  Image as GalleryIcon,
+  Layers,
+  MessageSquare,
+  ShoppingBag,
+  Users,
+} from "lucide-react";
 
 export default function AdminSidebar() {
   const pathname = usePathname();
@@ -11,13 +20,16 @@ export default function AdminSidebar() {
   const menuItems = [
     { name: "Панель", href: "/admin", icon: Gauge },
     { name: "Календарь", href: "/admin/calendar", icon: Calendar },
+    { name: "Выходные", href: "/admin/days-off", icon: CalendarOff },
+    { name: "Справочник", href: "/admin/catalog", icon: Layers },
     { name: "Галерея", href: "/admin/gallery", icon: GalleryIcon },
     { name: "Заказы", href: "/admin/orders", icon: ShoppingBag },
+    { name: "Отзывы", href: "/admin/reviews", icon: MessageSquare },
     { name: "Пользователи", href: "/admin/users", icon: Users },
   ];
 
   return (
-    <aside className="flex w-30 flex-col items-center gap-5 bg-screen px-4 py-8 shadow-sm">
+    <aside className="flex w-30 flex-col items-center gap-5 overflow-y-auto bg-screen px-4 py-8 shadow-sm">
       {menuItems.map((item) => {
         // Проверяем, активна ли текущая вкладка
         const isActive = pathname === item.href;

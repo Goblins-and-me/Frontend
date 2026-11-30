@@ -5,11 +5,8 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from 'next/navigation';
 import Image from "next/image";
 import { ChevronLeft, ChevronRight, Check } from 'lucide-react';
-import {
-  calculateCakePrice,
-  getDecorationPrice,
-  getFillingPricePerKg,
-} from "@/domain/pricing";
+import { calculateConfiguredPrice } from "@/domain/pricing";
+import ProductReviews from "@/components/reviews/ProductReviews";
 import { getProductCard } from "./actions";
 import {
   saveCakeOrderDraft,
@@ -26,11 +23,10 @@ export default function ProductPage() {
   const router = useRouter();
 
   const [weight, setWeight] = useState<number>(1);
-  const [filling, setFilling] = useState<string>("");
-  const [decor, setDecor] = useState<Record<string, boolean>>({});
+  const [fillingId, setFillingId] = useState<string>("");
+  const [decorationId, setDecorationId] = useState<string | null>(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [isConfiguring, setIsConfiguring] = useState<boolean>(false);
-  const [hasConfigured, setHasConfigured] = useState<boolean>(false);
 
   const [productCard, setProductCard] = useState<Product | null>(null);
   const [loadedProductId, setLoadedProductId] = useState<string | null>(null);
@@ -50,11 +46,10 @@ export default function ProductPage() {
         setLoadError(null);
         setProductCard(product);
         setIsConfiguring(false);
-        setHasConfigured(false);
         setActiveImageIndex(0);
-        setDecor({});
+        setDecorationId(null);
         setWeight(product?.minWeight ?? 1);
-        setFilling(product?.fillings[0] ?? "");
+        setFillingId(product?.fillingOptions[0]?.id ?? "");
       })
       .catch((error: unknown) => {
         console.error("Не удалось загрузить карточку товара.", error);
@@ -63,11 +58,10 @@ export default function ProductPage() {
         setLoadError("Не удалось загрузить карточку торта. Попробуйте ещё раз.");
         setProductCard(null);
         setIsConfiguring(false);
-        setHasConfigured(false);
         setActiveImageIndex(0);
-        setDecor({});
+        setDecorationId(null);
         setWeight(1);
-        setFilling("");
+        setFillingId("");
       })
       .finally(() => {
         if (isCurrent) setLoadedProductId(id);
@@ -78,9 +72,8 @@ export default function ProductPage() {
     };
   }, [id, reloadKey]);
 
-  const handleDecorChange = (name: string) => {
-    setDecor((current) => ({ ...current, [name]: !current[name] }));
-    setHasConfigured(true);
+  const handleDecorationChange = (id: string) => {
+    setDecorationId((current) => (current === id ? null : id));
   };
 
   if (isLoading) {
@@ -130,14 +123,12 @@ export default function ProductPage() {
   }
 
   const productPrice = selectedProduct.price;
-  const fillings = selectedProduct.fillings;
-  const decorations = selectedProduct.decorations;
+  const fillings = selectedProduct.fillingOptions;
+  const decorations = selectedProduct.decorationOptions;
   const minWeight = selectedProduct.minWeight;
   const maxWeight = Math.max(minWeight, selectedProduct.maxWeight);
   const basePricePerKg =
-    Number.isFinite(productPrice) && productPrice > 0
-      ? productPrice / minWeight
-      : 60;
+    Number.isFinite(productPrice) && productPrice > 0 ? productPrice : 0;
 
   const productImages = selectedProduct.images;
 
@@ -153,21 +144,21 @@ export default function ProductPage() {
     );
   };
 
+  const selectedFilling =
+    fillings.find((option) => option.id === fillingId) ?? fillings[0] ?? null;
+  const selectedDecoration =
+    decorations.find((option) => option.id === decorationId) ?? null;
+
+  // Бэкенд считает так: cake_price * weight + filling.price + decoration.price.
   const calculatePrice = (): number =>
-    calculateCakePrice({
-      productPrice,
-      minWeight,
+    calculateConfiguredPrice({
+      basePrice: productPrice,
       weight,
-      filling,
-      selectedDecorations: decorations.filter((item) => decor[item]),
+      fillingPrice: selectedFilling?.price ?? 0,
+      decorationPrice: selectedDecoration?.price ?? 0,
     });
 
-  const currentPrice =
-    isConfiguring || hasConfigured
-      ? calculatePrice()
-      : Number.isFinite(productPrice)
-        ? productPrice
-        : 0;
+  const currentPrice = calculatePrice();
 
   const priceText = `${priceFormatter.format(currentPrice)} BYN`;
 
@@ -187,8 +178,10 @@ export default function ProductPage() {
       description: selectedProduct.description,
       image: productImages[0] ?? "/cake.png",
       weight,
-      filling: filling || selectedProduct.fillings[0] || "",
-      decor: decorations.filter((item) => decor[item]),
+      fillingId: selectedFilling?.id ?? "",
+      fillingName: selectedFilling?.name ?? "",
+      decorationId: selectedDecoration?.id || null,
+      decorationName: selectedDecoration?.name ?? null,
       price: currentPrice,
     };
 
@@ -315,7 +308,6 @@ export default function ProductPage() {
                       value={weight}
                       onChange={(e) => {
                         setWeight(parseFloat(e.target.value));
-                        setHasConfigured(true);
                       }}
                       className="w-full h-1.5 bg-neutral-100 rounded-lg appearance-none cursor-pointer accent-accent"
                     />
@@ -327,25 +319,24 @@ export default function ProductPage() {
                   <h4 className="font-bold text-main text-sm mb-3">Выбор начинки</h4>
                   {fillings.length > 0 ? (
                     <div className="space-y-2">
-                      {fillings.map((fillingItem) => {
-                        const isSelected = filling === fillingItem;
-                        const extra = getFillingPricePerKg(fillingItem);
+                      {fillings.map((option) => {
+                        const isSelected = selectedFilling?.id === option.id;
+                        const extra = option.price;
                         return (
                           <button
-                            key={fillingItem}
+                            key={option.id || option.name}
                             type="button"
-                            onClick={() => {
-                              setFilling(fillingItem);
-                              setHasConfigured(true);
-                            }}
+                            onClick={() => setFillingId(option.id)}
                             className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-xs font-bold transition-all ${isSelected
                               ? 'bg-card border-accent text-accent'
                               : 'bg-white border-neutral-100 text-main hover:bg-screen'
                               }`}
                           >
-                            <span>{fillingItem}</span>
+                            <span>{option.name}</span>
                             <span className={isSelected ? 'text-accent/80 font-medium' : 'text-neutral-400 font-medium'}>
-                              {extra > 0 ? `+${extra} BYN / кг` : 'Базовая'}
+                              {extra > 0
+                                ? `+${priceFormatter.format(extra)} BYN`
+                                : 'Базовая'}
                             </span>
                           </button>
                         );
@@ -360,16 +351,20 @@ export default function ProductPage() {
                   <h4 className="font-bold text-main text-sm mb-3">Декор торта</h4>
                   {decorations.length > 0 ? (
                     <div className="space-y-3">
-                      {decorations.map((decorItem) => {
-                        const isChecked = Boolean(decor[decorItem]);
-                        const extra = getDecorationPrice(decorItem);
+                      {decorations.map((option) => {
+                        const isChecked = selectedDecoration?.id === option.id;
+                        const extra = option.price;
                         return (
-                          <label key={decorItem} className="flex items-center justify-between cursor-pointer group">
+                          <label
+                            key={option.id || option.name}
+                            className="flex items-center justify-between cursor-pointer group"
+                          >
                             <div className="flex items-center gap-3">
                               <input
-                                type="checkbox"
+                                type="radio"
+                                name="decoration"
                                 checked={isChecked}
-                                onChange={() => handleDecorChange(decorItem)}
+                                onChange={() => handleDecorationChange(option.id)}
                                 className="hidden"
                               />
                               <div className={`w-5 h-5 rounded-md flex items-center justify-center border transition-all ${isChecked
@@ -380,10 +375,12 @@ export default function ProductPage() {
                                   <Check className="w-3.5 h-3.5 text-white" strokeWidth={3} />
                                 )}
                               </div>
-                              <span className="text-xs font-semibold text-main">{decorItem}</span>
+                              <span className="text-xs font-semibold text-main">{option.name}</span>
                             </div>
                             <span className="text-xs font-bold text-neutral-400 text-right">
-                              {extra > 0 ? `+${extra} BYN` : 'Бесплатно'}
+                              {extra > 0
+                                ? `+${priceFormatter.format(extra)} BYN`
+                                : 'Бесплатно'}
                             </span>
                           </label>
                         );
@@ -408,10 +405,7 @@ export default function ProductPage() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => {
-                    setHasConfigured(true);
-                    setIsConfiguring(false);
-                  }}
+                  onClick={() => setIsConfiguring(false)}
                   className="w-full rounded-2xl bg-accent py-4 text-sm font-bold tracking-wide text-white shadow-sm transition-all duration-200 hover:opacity-90 active:scale-95 md:hidden"
                 >
                   Подтвердить : {product.price_sea}
@@ -433,6 +427,10 @@ export default function ProductPage() {
               </button>
             </footer>
           </div>
+        </div>
+
+        <div className="px-6 pb-10 md:px-8 lg:px-10">
+          <ProductReviews productId={selectedProduct.id} />
         </div>
       </main>
     </div>

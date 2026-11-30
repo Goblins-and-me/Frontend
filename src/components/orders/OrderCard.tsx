@@ -16,15 +16,15 @@ const priceFormatter = new Intl.NumberFormat("ru-RU", {
 });
 
 const statusLabels: Record<KnownOrderStatus, string> = {
-  preparing: "Готовится",
-  ready: "Готов к выдаче",
+  pending: "Ожидает подтверждения",
+  in_progress: "Готовится",
   completed: "Завершён",
   cancelled: "Отменён",
 };
 
 const statusClasses: Record<KnownOrderStatus, string> = {
-  preparing: "bg-amber-50 text-amber-800",
-  ready: "bg-emerald-50 text-emerald-800",
+  pending: "bg-amber-50 text-amber-800",
+  in_progress: "bg-blue-50 text-blue-800",
   completed: "bg-stone-100 text-stone-700",
   cancelled: "bg-rose-50 text-rose-800",
 };

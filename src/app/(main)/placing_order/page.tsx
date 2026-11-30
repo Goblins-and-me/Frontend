@@ -10,15 +10,18 @@ import {
   Check,
   MessageSquareText,
   PackageCheck,
+  UserRound,
 } from "lucide-react";
 import Calendar from "@/components/calendar/Calendar";
-import { CreateOrderRequestSchema } from "@/lib/schemas/order";
+import { CreateOrderApiRequestSchema } from "@/lib/schemas/order";
+import { getCurrentUser, type CurrentUser } from "@/app/actions/session";
+import { loadDaysOff } from "@/app/actions/daysOff";
 import {
   clearCakeOrderDraft,
   getCakeOrderDraft,
   type CakeOrderDraft,
 } from "@/services/CakeOrderDraft";
-import { createOrder, getPickupAvailability } from "./actions";
+import { createOrderWithOptions, getPickupAvailability } from "./actions";
 
 const dateFormatter = new Intl.DateTimeFormat("ru-RU", {
   day: "numeric",
@@ -35,25 +38,14 @@ function formatDisplayDate(date: string): string {
     : dateFormatter.format(parsedDate);
 }
 
-function LoadingState() {
-  return (
-    <main className="grid min-h-page-below-header place-items-center bg-screen px-6">
-      <p className="text-sm text-second" role="status">
-        Проверяем выбранный торт…
-      </p>
-    </main>
-  );
-}
-
 function OrderContent() {
   const router = useRouter();
 
   const [cake, setCake] = useState<CakeOrderDraft | null>(null);
   const [isDraftResolved, setIsDraftResolved] = useState(false);
   const [draftError, setDraftError] = useState("");
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [inscription, setInscription] = useState("");
+  const [user, setUser] = useState<CurrentUser | null>(null);
+  const [isUserLoaded, setIsUserLoaded] = useState(false);
   const [pickupDate, setPickupDate] = useState("");
   const [showCalendar, setShowCalendar] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -64,6 +56,7 @@ function OrderContent() {
   );
   const [availabilityError, setAvailabilityError] = useState("");
   const [availabilityReloadKey, setAvailabilityReloadKey] = useState(0);
+  const [daysOff, setDaysOff] = useState<string[]>([]);
 
   useEffect(() => {
     let isCurrent = true;
@@ -105,6 +98,25 @@ function OrderContent() {
   useEffect(() => {
     let isCurrent = true;
 
+    getCurrentUser()
+      .then((currentUser) => {
+        if (isCurrent) setUser(currentUser);
+      })
+      .catch((error: unknown) => {
+        console.error("Не удалось загрузить данные аккаунта.", error);
+      })
+      .finally(() => {
+        if (isCurrent) setIsUserLoaded(true);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let isCurrent = true;
+
     getPickupAvailability()
       .then((occupancy) => {
         if (!isCurrent) return;
@@ -128,6 +140,25 @@ function OrderContent() {
     };
   }, [availabilityReloadKey]);
 
+  useEffect(() => {
+    let isCurrent = true;
+
+    loadDaysOff()
+      .then((loaded) => {
+        if (!isCurrent) return;
+        setDaysOff(loaded.map((dayOff) => dayOff.date));
+      })
+      .catch((error: unknown) => {
+        // Выходные — дополнительное ограничение: без них календарь
+        // продолжит работать по данным занятости.
+        console.error("Не удалось загрузить выходные дни.", error);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [availabilityReloadKey]);
+
   const formattedPickupDate = formatDisplayDate(pickupDate);
 
   async function handleSubmit() {
@@ -136,19 +167,12 @@ function OrderContent() {
     setSubmitError("");
     setSuccessMessage("");
 
-    const decor = cake.decor.length > 0 ? cake.decor.join(", ") : "Без декора";
-    const fullDecor = inscription.trim()
-      ? `${decor} и надпись «${inscription.trim()}»`
-      : decor;
-
-    // Те же правила, что и на сервере: клиент получает понятную ошибку сразу.
-    const parsed = CreateOrderRequestSchema.safeParse({
+    // Бэкенд определяет покупателя по сессии, а начинку и декор — по ID.
+    const parsed = CreateOrderApiRequestSchema.safeParse({
       delivery_date: pickupDate,
       product_id: cake.productId,
-      customer_name: name,
-      customer_phone: phone,
-      filling: cake.filling,
-      decor: fullDecor,
+      filling_id: cake.fillingId || null,
+      decoration_id: cake.decorationId || null,
       weight: String(cake.weight),
     });
 
@@ -162,7 +186,7 @@ function OrderContent() {
     setIsSubmitting(true);
 
     try {
-      const result = await createOrder(parsed.data);
+      const result = await createOrderWithOptions(parsed.data);
 
       if (result.success) {
         // Заказ создан — черновик больше не нужен, прямой заход будет закрыт.
@@ -227,7 +251,7 @@ function OrderContent() {
             Оформление заказа
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-second sm:text-base">
-            Оставьте контакты и выберите удобную дату самовывоза.
+            Проверьте данные аккаунта и выберите удобную дату самовывоза.
           </p>
         </header>
 
@@ -243,41 +267,54 @@ function OrderContent() {
                 </span>
                 <div>
                   <h2 id="contact-heading" className="text-base font-extrabold">
-                    Контактные данные
+                    Данные аккаунта
                   </h2>
                   <p className="mt-1 text-xs leading-5 text-second">
-                    Укажем их в заказе, чтобы связаться с вами.
+                    Заказ привязывается к вашему аккаунту автоматически.
                   </p>
                 </div>
               </div>
 
-              <div className="grid gap-5 sm:grid-cols-2">
-                <label className="grid gap-2 text-sm font-semibold text-main">
-                  Ваше имя
-                  <input
-                    type="text"
-                    name="name"
-                    autoComplete="name"
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    placeholder="Например, Анна"
-                    className="h-12 w-full rounded-xl border border-border bg-white px-4 text-sm font-normal outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/15"
-                  />
-                </label>
-
-                <label className="grid gap-2 text-sm font-semibold text-main">
-                  Номер телефона
-                  <input
-                    type="tel"
-                    name="phone"
-                    autoComplete="tel"
-                    value={phone}
-                    onChange={(event) => setPhone(event.target.value)}
-                    placeholder="+375 (__) ___-__-__"
-                    className="h-12 w-full rounded-xl border border-border bg-white px-4 text-sm font-normal outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/15"
-                  />
-                </label>
-              </div>
+              {!isUserLoaded ? (
+                <p className="text-sm text-second" role="status">
+                  Проверяем аккаунт…
+                </p>
+              ) : user ? (
+                <dl className="grid gap-4 sm:grid-cols-2">
+                  <div className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-screen px-4">
+                    <UserRound aria-hidden="true" size={17} className="text-accent" />
+                    <div className="min-w-0">
+                      <dt className="text-xs text-second">Имя</dt>
+                      <dd className="truncate text-sm font-semibold text-main">
+                        {user.name || "—"}
+                      </dd>
+                    </div>
+                  </div>
+                  <div className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-screen px-4">
+                    <MessageSquareText
+                      aria-hidden="true"
+                      size={17}
+                      className="text-accent"
+                    />
+                    <div className="min-w-0">
+                      <dt className="text-xs text-second">Email</dt>
+                      <dd className="truncate text-sm font-semibold text-main">
+                        {user.email || "—"}
+                      </dd>
+                    </div>
+                  </div>
+                </dl>
+              ) : (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="alert">
+                  <Link
+                    href={`/login?callbackUrl=${encodeURIComponent("/placing_order")}`}
+                    className="font-bold underline"
+                  >
+                    Войдите в аккаунт
+                  </Link>
+                  , чтобы отправить заказ.
+                </p>
+              )}
             </section>
 
             <section
@@ -364,7 +401,9 @@ function OrderContent() {
               <dl className="mt-5 space-y-3 text-sm">
                 <div className="flex items-center justify-between gap-4">
                   <dt className="text-second">Начинка</dt>
-                  <dd className="text-right font-semibold">{cake.filling}</dd>
+                  <dd className="text-right font-semibold">
+                    {cake.fillingName || "Без начинки"}
+                  </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4">
                   <dt className="text-second">Вес</dt>
@@ -375,7 +414,7 @@ function OrderContent() {
                 <div className="flex items-center justify-between gap-4">
                   <dt className="text-second">Декор</dt>
                   <dd className="text-right font-semibold">
-                    {cake.decor.length > 0 ? cake.decor.join(", ") : "Без декора"}
+                    {cake.decorationName || "Без декора"}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4">
@@ -385,17 +424,6 @@ function OrderContent() {
                   </dd>
                 </div>
               </dl>
-
-              <label className="mt-5 grid gap-2 text-sm font-semibold text-main">
-                Надпись на торте
-                <input
-                  type="text"
-                  value={inscription}
-                  onChange={(event) => setInscription(event.target.value)}
-                  placeholder="Например, С днём рождения!"
-                  className="h-11 w-full rounded-xl border border-border bg-white px-4 text-sm font-normal outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/15"
-                />
-              </label>
 
               <div className="my-5 border-t border-dashed border-border" />
 
@@ -424,7 +452,7 @@ function OrderContent() {
 
               <button
                 type="button"
-                disabled={isSubmitting}
+                disabled={isSubmitting || (isUserLoaded && !user)}
                 onClick={handleSubmit}
                 className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-bold text-white transition-colors hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
               >
@@ -457,6 +485,7 @@ function OrderContent() {
           onSelect={setPickupDate}
           selectedDate={pickupDate || undefined}
           occupancyByDate={occupancyByDate}
+          daysOff={daysOff}
         />
       )}
     </main>

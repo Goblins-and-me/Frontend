@@ -17,12 +17,15 @@ interface CalendarProps {
   ordersByDate?: AdminOrdersByDate;
   /** Фактическая занятость по датам; источник — бэкенд, а не константы. */
   occupancyByDate?: Record<string, number>;
+  /** Нерабочие даты в формате YYYY-MM-DD (из /api/days-off). */
+  daysOff?: string[];
 }
 
 const weekDays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const dailyCapacity = 3;
 const orderStatusLabels: Record<string, string> = {
   pending: "Ожидает обработки",
+  in_progress: "В работе",
   preparing: "Готовится",
   ready: "Готов",
   completed: "Завершён",
@@ -30,6 +33,7 @@ const orderStatusLabels: Record<string, string> = {
 };
 const orderStatusClasses: Record<string, string> = {
   pending: "bg-amber-50 text-amber-800",
+  in_progress: "bg-blue-50 text-blue-800",
   preparing: "bg-amber-50 text-amber-800",
   ready: "bg-emerald-50 text-emerald-800",
   completed: "bg-stone-100 text-stone-700",
@@ -58,6 +62,7 @@ type CalendarBodyProps = {
   isAdminOrdersView: boolean;
   adminOrdersByDate: AdminOrdersByDate;
   occupancy: Record<string, number>;
+  dayOffDates: Set<string>;
   selectedDate: string;
   setSelectedDate: (date: string) => void;
   month: Date;
@@ -73,6 +78,7 @@ function CalendarBody({
   isAdminOrdersView,
   adminOrdersByDate,
   occupancy,
+  dayOffDates,
   selectedDate,
   setSelectedDate,
   month,
@@ -104,7 +110,10 @@ function CalendarBody({
   });
   const selectedOrders = adminOrdersByDate[selectedDate] ?? [];
   const selectedOccupancy = occupancy[selectedDate] ?? 0;
-  const selectedAvailability = dailyCapacity - selectedOccupancy;
+  const isSelectedDayOff = !isAdminOrdersView && dayOffDates.has(selectedDate);
+  const selectedAvailability = isSelectedDayOff
+    ? 0
+    : dailyCapacity - selectedOccupancy;
   const isPreviousMonthDisabled =
     !isAdminOrdersView && monthStart.getTime() <= currentMonthStart.getTime();
 
@@ -184,13 +193,14 @@ function CalendarBody({
             const isPast = key < todayKey;
             const orderCount = adminOrdersByDate[key]?.length ?? 0;
             const occupied = occupancy[key] ?? 0;
+            const isDayOff = !isAdminOrdersView && dayOffDates.has(key);
             const isFullyBooked = !isAdminOrdersView && occupied >= dailyCapacity;
             const isDisabled =
               !isCurrentMonth ||
-              (!isAdminOrdersView && (isPast || isFullyBooked));
+              (!isAdminOrdersView && (isPast || isFullyBooked || isDayOff));
             const dayLabel = isAdminOrdersView
               ? `${date.getDate()} ${date.toLocaleDateString("ru-RU", { month: "long" })}${isToday ? ", сегодня" : ""}: ${formatOrderCount(orderCount)}`
-              : `${date.getDate()} ${date.toLocaleDateString("ru-RU", { month: "long" })}${isToday ? ", сегодня" : ""}: занято ${occupied} из ${dailyCapacity}, свободно ${dailyCapacity - occupied} из ${dailyCapacity}${isPast ? ", дата прошла" : ""}`;
+              : `${date.getDate()} ${date.toLocaleDateString("ru-RU", { month: "long" })}${isToday ? ", сегодня" : ""}: ${isDayOff ? "выходной" : `занято ${occupied} из ${dailyCapacity}, свободно ${dailyCapacity - occupied} из ${dailyCapacity}`}${isPast ? ", дата прошла" : ""}`;
 
             return (
               <div
@@ -228,7 +238,7 @@ function CalendarBody({
                         : "text-calendar-free"
                   }`}
                 >
-                  {isAdminOrdersView ? orderCount : `${occupied}/${dailyCapacity}`}
+                  {isAdminOrdersView ? orderCount : isDayOff ? "—" : `${occupied}/${dailyCapacity}`}
                 </span>
               </div>
             );
@@ -341,10 +351,18 @@ function CalendarBody({
       ) : (
         <>
           <div className="mt-3 rounded-2xl border border-border bg-white px-4 py-3 text-center text-xs text-second">
-            <span className="font-bold text-main">
-              {selectedAvailability}/{dailyCapacity}
-            </span>{" "}
-            свободных места на выбранную дату
+            {isSelectedDayOff ? (
+              <span className="font-bold text-main">
+                В этот день приём заказов закрыт
+              </span>
+            ) : (
+              <>
+                <span className="font-bold text-main">
+                  {selectedAvailability}/{dailyCapacity}
+                </span>{" "}
+                свободных места на выбранную дату
+              </>
+            )}
           </div>
 
           <div className="mt-4 flex flex-col gap-2">
@@ -372,6 +390,7 @@ export default function Calendar({
   selectedDate: controlledSelectedDate,
   ordersByDate,
   occupancyByDate,
+  daysOff,
 }: CalendarProps) {
   const titleId = useId();
   const isAdminOrdersView = ordersByDate !== undefined;
@@ -390,6 +409,7 @@ export default function Calendar({
       isAdminOrdersView={isAdminOrdersView}
       adminOrdersByDate={ordersByDate ?? {}}
       occupancy={occupancyByDate ?? {}}
+      dayOffDates={new Set(daysOff ?? [])}
       selectedDate={selectedDate}
       setSelectedDate={setSelectedDate}
       month={month}

@@ -7,36 +7,84 @@ const numeric = z
 
 const id = z.union([z.string().min(1), z.number()]).transform(String);
 
+const numericId = z
+  .union([
+    z.number().int().positive(),
+    z.string().trim().regex(/^\d+$/, "ID должен быть положительным числом"),
+  ])
+  .transform(Number)
+  .pipe(z.number().int().positive());
+
 const orderProductSchema = z.object({
   id,
   name: z.string().trim().min(1),
-  image_url: z.string(),
+  image_url: z.string().nullish().transform((value) => value ?? ""),
 });
+
+const orderStatus = z
+  .string()
+  .trim()
+  .min(1)
+  .transform((value) => {
+    const normalized = value.toLocaleLowerCase("en-US");
+    return normalized === "new" ? "pending" : normalized;
+  });
 
 const serverOrderSchema = z.object({
   id,
   delivery_date: z.string(),
   product: orderProductSchema,
-  filling: z.string().optional().default(""),
-  decor: z.string().optional().default(""),
-  weight: z.string().optional().default(""),
+  filling: z.string().nullish().transform((value) => value ?? ""),
+  decor: z.string().nullish().transform((value) => value ?? ""),
+  weight: z
+    .union([z.string(), z.number()])
+    .nullish()
+    .transform((value) => (value === null || value === undefined ? "" : String(value))),
   order_price: numeric,
-  order_status: z.string().min(1),
+  order_status: orderStatus,
 });
 
 export const OrdersApiResponseSchema = z.object({
   orders: z.array(serverOrderSchema),
 });
 
+const adminCustomerSchema = z.object({
+  name: z.string().trim(),
+  phone: z.string().nullish().transform((value) => value ?? ""),
+  email: z.string().nullish().transform((value) => value ?? ""),
+});
+
+const adminOrderSchema = z.object({
+  id,
+  delivery_date: z.string(),
+  order_status: orderStatus,
+  customer: adminCustomerSchema,
+  product_name: z.string().trim().min(1),
+  filling: z.string().nullish().transform((value) => value ?? ""),
+  decor: z.string().nullish().transform((value) => value ?? ""),
+  weight: z
+    .union([z.string(), z.number()])
+    .nullish()
+    .transform((value) => (value === null || value === undefined ? "" : String(value))),
+  order_price: numeric,
+});
+
+export const AdminOrdersApiResponseSchema = z.object({
+  orders: z.array(adminOrderSchema),
+});
+
 const adminCalendarOrderSchema = z.object({
   id,
-  order_status: z.string(),
+  order_status: orderStatus,
   customer_name: z.string(),
   customer_phone: z.string(),
   product_name: z.string(),
-  filling: z.string(),
-  decor: z.string(),
-  weight: z.string(),
+  filling: z.string().nullish().transform((value) => value ?? ""),
+  decor: z.string().nullish().transform((value) => value ?? ""),
+  weight: z
+    .union([z.string(), z.number()])
+    .nullish()
+    .transform((value) => (value === null || value === undefined ? "" : String(value))),
   order_price: z.union([z.string(), z.number()]).transform(String),
 });
 
@@ -47,15 +95,22 @@ export const GroupedAdminOrdersApiResponseSchema = z.object({
 export const OrderStatusUpdateResponseSchema = z.object({
   status: z.string(),
   order_id: id,
-  new_status: z.string(),
+  new_status: orderStatus,
 });
 
 export const KnownOrderStatusSchema = z.enum([
-  "preparing",
-  "ready",
+  "pending",
+  "in_progress",
   "completed",
   "cancelled",
 ]);
+
+export type KnownOrderStatus = z.infer<typeof KnownOrderStatusSchema>;
+
+export function normalizeOrderStatus(value: string): string {
+  const normalized = value.trim().toLocaleLowerCase("en-US");
+  return normalized === "new" ? "pending" : normalized;
+}
 
 const deliveryDate = z
   .string()
@@ -96,9 +151,26 @@ export const CreateOrderRequestSchema = z.object({
 
 export type CreateOrderRequest = z.input<typeof CreateOrderRequestSchema>;
 
+/**
+ * Актуальный контракт POST /api/orders: клиент определяется по сессии,
+ * начинка и декор — по ID. Имя/телефон бэкенд больше не принимает.
+ */
+export const CreateOrderApiRequestSchema = z.object({
+  delivery_date: deliveryDate,
+  product_id: numericId,
+  filling_id: numericId.nullable().optional(),
+  decoration_id: numericId.nullable().optional(),
+  weight: numeric.pipe(z.number().positive("Укажите вес торта")),
+});
+
+export type CreateOrderApiRequest = z.input<
+  typeof CreateOrderApiRequestSchema
+>;
+
 const stringValue = z
   .union([z.string(), z.number()])
-  .transform(String);
+  .nullish()
+  .transform((value) => (value === null || value === undefined ? "" : String(value)));
 
 export const CreateOrderResponseSchema = z.object({
   status: z.enum(["success", "error"]).optional().default("success"),

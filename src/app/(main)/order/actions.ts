@@ -7,7 +7,7 @@ import type { UserOrder } from "@/types/order";
 export async function getUserOrders(): Promise<UserOrder[]> {
   const { backendUrl, headers } = await getBackendContext();
 
-  const response = await fetch(`${backendUrl}/user/orders`, {
+  const response = await fetch(`${backendUrl}/api/orders/my`, {
     headers,
     cache: "no-store",
   });

@@ -42,8 +42,8 @@ export default function EditProductPage() {
           description: cake.description,
           price: cake.price,
           images: cake.images,
-          fillings: cake.fillings,
-          decorations: cake.decorations,
+          fillingIds: cake.fillingIds,
+          decorationIds: cake.decorationIds,
           minWeight: cake.minWeight,
           maxWeight: cake.maxWeight,
         });

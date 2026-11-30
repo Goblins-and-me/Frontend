@@ -1,6 +1,7 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { cookies } from "next/headers";
+import { getBackendUrl } from "@/lib/backendUrl";
 
 // Хелпер: переносит Set-Cookie из ответа FastAPI в браузер пользователя
 async function forwardBackendCookies(res: Response) {
@@ -60,7 +61,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
         try {
           // 1. Запрос на FastAPI с сервера Next.js
-          const res = await fetch(`${process.env.BACKEND_URL}/api/auth/login`, {
+          const res = await fetch(`${getBackendUrl()}/api/auth/login`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({

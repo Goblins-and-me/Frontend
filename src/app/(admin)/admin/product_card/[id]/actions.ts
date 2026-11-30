@@ -5,6 +5,7 @@ import throwRequestError from "@/lib/throwError";
 import {
   AdminProductInputSchema,
   CatalogProductApiSchema,
+  CatalogProductWriteSchema,
   toProduct,
 } from "@/lib/schemas/product";
 import type {
@@ -12,6 +13,10 @@ import type {
   AdminProductCreateRequest,
   AdminProductUpdateRequest,
 } from "@/types/adminCake";
+import type {
+  CatalogProductWriteInput,
+  CatalogProductWritePayload,
+} from "@/lib/schemas/product";
 
 function parseCreatedProduct(raw: unknown): AdminProductApi {
   const candidate =
@@ -99,5 +104,63 @@ export async function deleteAdminProduct(id: string): Promise<void> {
 
   if (!response.ok) {
     throwRequestError("Не удалось удалить товар", response);
+  }
+}
+
+/** Создание товара по актуальному контракту с filling_ids/decoration_ids. */
+export async function createAdminProductWithOptions(
+  product: CatalogProductWriteInput,
+): Promise<AdminProductApi> {
+  const { backendUrl, headers } = await getBackendContext({
+    role: "admin",
+    json: true,
+  });
+
+  const input: CatalogProductWritePayload =
+    CatalogProductWriteSchema.parse(product);
+
+  const response = await fetch(`${backendUrl}/api/admin/products`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(input),
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throwRequestError("Не удалось создать товар", response);
+  }
+
+  return parseCreatedProduct(await response.json());
+}
+
+/** Обновление товара по актуальному контракту с filling_ids/decoration_ids. */
+export async function updateAdminProductWithOptions(
+  id: string,
+  product: CatalogProductWriteInput,
+): Promise<void> {
+  const { backendUrl, headers } = await getBackendContext({
+    role: "admin",
+    json: true,
+  });
+
+  if (!id.trim()) {
+    throw new Error("Не указан товар для обновления.");
+  }
+
+  const input: CatalogProductWritePayload =
+    CatalogProductWriteSchema.parse(product);
+
+  const response = await fetch(
+    `${backendUrl}/api/admin/products/${encodeURIComponent(id)}`,
+    {
+      method: "PUT",
+      headers,
+      body: JSON.stringify(input),
+      cache: "no-store",
+    },
+  );
+
+  if (!response.ok) {
+    throwRequestError("Не удалось обновить товар", response);
   }
 }

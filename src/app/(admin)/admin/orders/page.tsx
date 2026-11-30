@@ -12,29 +12,29 @@ type Filter = "all" | KnownOrderStatus;
 
 const filters: { label: string; value: Filter }[] = [
   { label: "Все", value: "all" },
-  { label: "В очереди", value: "preparing" },
-  { label: "Готовы", value: "ready" },
+  { label: "Новые", value: "pending" },
+  { label: "В работе", value: "in_progress" },
   { label: "Завершены", value: "completed" },
   { label: "Отменены", value: "cancelled" },
 ];
 
 const statusOptions: { label: string; value: KnownOrderStatus }[] = [
-  { label: "В очереди", value: "preparing" },
-  { label: "Готов", value: "ready" },
+  { label: "Новый", value: "pending" },
+  { label: "В работе", value: "in_progress" },
   { label: "Завершён", value: "completed" },
   { label: "Отменён", value: "cancelled" },
 ];
 
 const statusLabels: Record<KnownOrderStatus, string> = {
-  preparing: "В очереди",
-  ready: "Готов",
+  pending: "Новый",
+  in_progress: "В работе",
   completed: "Завершён",
   cancelled: "Отменён",
 };
 
 const statusStyles: Record<KnownOrderStatus, string> = {
-  preparing: "bg-card text-accent",
-  ready: "bg-screen text-calendar-free",
+  pending: "bg-card text-accent",
+  in_progress: "bg-screen text-calendar-free",
   completed: "bg-screen text-second",
   cancelled: "bg-card text-second",
 };

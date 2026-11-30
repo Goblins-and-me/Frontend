@@ -8,9 +8,11 @@ import {
   getBackendContext,
 } from "@/lib/backendAuth";
 import {
+  CreateOrderApiRequestSchema,
   CreateOrderRequestSchema,
   CreateOrderResponseSchema,
   OrderAvailabilitySchema,
+  type CreateOrderApiRequest,
   type CreateOrderRequest,
 } from "@/lib/schemas/order";
 
@@ -29,19 +31,7 @@ function getErrorMessage(error: unknown): string {
   return "Сервер временно недоступен. Попробуйте ещё раз.";
 }
 
-export async function createOrder(
-  payload: CreateOrderRequest,
-): Promise<CreateOrderResult> {
-  // Валидация границы: клиентский ввод не считается доверенным.
-  const input = CreateOrderRequestSchema.safeParse(payload);
-
-  if (!input.success) {
-    return {
-      success: false,
-      message: input.error.issues[0]?.message ?? "Проверьте данные заказа.",
-    };
-  }
-
+async function submitOrder(payload: unknown): Promise<CreateOrderResult> {
   try {
     // Сессия, роль и backend-заголовки — через единый DAL.
     const { backendUrl, headers } = await getBackendContext({ json: true });
@@ -49,7 +39,7 @@ export async function createOrder(
     const response = await fetch(`${backendUrl}/api/orders`, {
       method: "POST",
       headers,
-      body: JSON.stringify(input.data),
+      body: JSON.stringify(payload),
       cache: "no-store",
     });
 
@@ -82,6 +72,39 @@ export async function createOrder(
   }
 }
 
+/** Легаси-контракт текущей формы (начинка и декор строками). */
+export async function createOrder(
+  payload: CreateOrderRequest,
+): Promise<CreateOrderResult> {
+  // Валидация границы: клиентский ввод не считается доверенным.
+  const input = CreateOrderRequestSchema.safeParse(payload);
+
+  if (!input.success) {
+    return {
+      success: false,
+      message: input.error.issues[0]?.message ?? "Проверьте данные заказа.",
+    };
+  }
+
+  return submitOrder(input.data);
+}
+
+/** Актуальный контракт POST /api/orders: начинка и декор по ID. */
+export async function createOrderWithOptions(
+  payload: CreateOrderApiRequest,
+): Promise<CreateOrderResult> {
+  const input = CreateOrderApiRequestSchema.safeParse(payload);
+
+  if (!input.success) {
+    return {
+      success: false,
+      message: input.error.issues[0]?.message ?? "Проверьте данные заказа.",
+    };
+  }
+
+  return submitOrder(input.data);
+}
+
 export async function getPickupAvailability(): Promise<Record<string, number>> {
   // Путь настраивается переменной окружения; по умолчанию публичный API доступности.
   const configuredPath = process.env.BACKEND_AVAILABILITY_PATH;
@@ -97,6 +120,17 @@ export async function getPickupAvailability(): Promise<Record<string, number>> {
       headers,
       cache: "no-store",
     });
+
+    if (response.status === 401 || response.status === 403) {
+      // Гость всё равно не сможет отправить заказ — показываем пустую занятость.
+      return {};
+    }
+
+    if (response.status === 404 || response.status === 405) {
+      // В текущей версии бэкенда публичного эндпоинта занятости нет.
+      // Выходные дни приходят отдельно, поэтому календарь остаётся рабочим.
+      return {};
+    }
 
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);

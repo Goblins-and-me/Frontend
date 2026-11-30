@@ -1,21 +1,21 @@
 import { getBackendContext } from "@/lib/backendAuth";
 import {
+  AdminOrdersApiResponseSchema,
   GroupedAdminOrdersApiResponseSchema,
-  OrdersApiResponseSchema,
   OrderStatusUpdateResponseSchema,
 } from "@/lib/schemas/order";
 import {
+  type AdminOrder,
   type AdminOrdersByDate,
   type KnownOrderStatus,
   type OrderStatusUpdateResponse,
-  type UserOrder,
 } from "@/types/order";
 
 function throwRequestError(action: string, response: Response): never {
   throw new Error(`${action} (HTTP ${response.status})`);
 }
 
-export async function fetchUsersOrders(): Promise<UserOrder[]> {
+export async function fetchUsersOrders(): Promise<AdminOrder[]> {
   const { backendUrl, headers } = await getBackendContext({ role: "admin" });
 
   const response = await fetch(`${backendUrl}/api/admin/orders`, {
@@ -28,18 +28,22 @@ export async function fetchUsersOrders(): Promise<UserOrder[]> {
     throwRequestError("Не удалось загрузить заказы", response);
   }
 
-  const parsed = OrdersApiResponseSchema.safeParse(await response.json());
+  const parsed = AdminOrdersApiResponseSchema.safeParse(await response.json());
   if (!parsed.success) {
     throw new Error("Backend вернул заказы в неверном формате.");
   }
 
   return parsed.data.orders.map((order) => ({
     id: order.id,
-    title: order.product.name,
-    image: order.product.image_url,
+    title: order.product_name,
+    image: "",
     readyAt: order.delivery_date,
     order_price: order.order_price,
     status: order.order_status,
+    customer: order.customer,
+    filling: order.filling,
+    decor: order.decor,
+    weight: order.weight,
   }));
 }
 
