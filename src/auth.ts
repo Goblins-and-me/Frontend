@@ -88,6 +88,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             email: data.user.email,
             name: data.user.name,
             is_admin: Boolean(data.user.is_admin),
+            phone: data.user.phone,
           };
         } catch (error) {
           console.error("Ошибка авторизации на бэкенде:", error);
@@ -102,6 +103,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       if (user) {
         token.id = user.id;
         token.is_admin = Boolean(user.is_admin);
+        token.phone = user.phone;
       }
       return token;
     },
@@ -110,6 +112,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       if (token && session.user) {
         session.user.id = token.id as string;
         session.user.is_admin = Boolean(token.is_admin);
+        session.user.phone = token.phone;
       }
       return session;
     },

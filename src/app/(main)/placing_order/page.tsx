@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { redirect, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   CalendarDays,
@@ -72,6 +72,7 @@ function OrderContent() {
         if (!isCurrent) return;
 
         if (!draft) {
+          console.error("USE EFFECT() replace is faled");
           router.replace("/");
           return;
         }
@@ -208,7 +209,13 @@ function OrderContent() {
   }
 
   if (!isDraftResolved || (!cake && !draftError)) {
-    redirect('/');
+    return (
+      <main className="mx-auto grid min-h-[60vh] max-w-xl place-items-center px-6 text-center">
+        <p className="text-sm text-second" role="status">
+          Загружаем данные заказа…
+        </p>
+      </main>
+    );
   }
 
   if (!cake) {

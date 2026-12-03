@@ -10,6 +10,7 @@ import ProductReviews from "@/components/reviews/ProductReviews";
 import { getProductCard } from "./actions";
 import {
   saveCakeOrderDraft,
+  getCakeOrderDraft,
   type CakeOrderDraft,
 } from "@/services/CakeOrderDraft";
 import type { Product } from "@/types/product";
@@ -185,7 +186,9 @@ export default function ProductPage() {
       price: currentPrice,
     };
 
+    console.log(draft);
     saveCakeOrderDraft(draft);
+    console.log(getCakeOrderDraft())
     router.push("/placing_order");
   }
 
