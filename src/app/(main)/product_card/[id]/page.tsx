@@ -10,7 +10,6 @@ import ProductReviews from "@/components/reviews/ProductReviews";
 import { getProductCard } from "./actions";
 import {
   saveCakeOrderDraft,
-  getCakeOrderDraft,
   type CakeOrderDraft,
 } from "@/services/CakeOrderDraft";
 import type { Product } from "@/types/product";
@@ -32,6 +31,7 @@ export default function ProductPage() {
   const [productCard, setProductCard] = useState<Product | null>(null);
   const [loadedProductId, setLoadedProductId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [orderDraftError, setOrderDraftError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const isLoading = loadedProductId !== id;
 
@@ -186,10 +186,14 @@ export default function ProductPage() {
       price: currentPrice,
     };
 
-    console.log(draft);
-    saveCakeOrderDraft(draft);
-    console.log(getCakeOrderDraft())
-    router.push("/placing_order");
+    try {
+      saveCakeOrderDraft(draft);
+      setOrderDraftError(null);
+      router.push("/placing_order");
+    } catch (error) {
+      console.error("Не удалось сохранить настройки торта для заказа.", error);
+      setOrderDraftError("Не удалось подготовить заказ. Попробуйте ещё раз.");
+    }
   }
 
   return (

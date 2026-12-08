@@ -1,5 +1,5 @@
 import { type KnownOrderStatus, type UserOrder } from "@/types/order";
-import { CalendarDays, Clock3 } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import Image from "next/image";
 
 
