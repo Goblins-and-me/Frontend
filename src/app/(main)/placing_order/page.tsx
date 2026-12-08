@@ -2,31 +2,26 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   CalendarDays,
   Check,
   MessageSquareText,
   PackageCheck,
+  UserRound,
 } from "lucide-react";
 import Calendar from "@/components/calendar/Calendar";
-import { createOrder } from "./actions";
-import { consumeCakeOrderDraft, type CakeOrderDraft } from "@/services/CakeOrderDraft";
-
-type OrderCake = Omit<CakeOrderDraft, "productId"> & { productId: string };
-
-const defaultCake: OrderCake = {
-  productId: "",
-  title: "Торт «Сникерс»",
-  description: "Нежный торт со свежими ягодами.",
-  image: "/cake.png",
-  filling: "Сникерс",
-  weight: 2,
-  decor: ["Свежие ягоды"],
-  price: 67,
-};
+import { CreateOrderApiRequestSchema } from "@/lib/schemas/order";
+import { getCurrentUser, type CurrentUser } from "@/app/actions/session";
+import { loadDaysOff } from "@/app/actions/daysOff";
+import {
+  clearCakeOrderDraft,
+  getCakeOrderDraft,
+  type CakeOrderDraft,
+} from "@/services/CakeOrderDraft";
+import { createOrderWithOptions, getPickupAvailability } from "./actions";
 
 const dateFormatter = new Intl.DateTimeFormat("ru-RU", {
   day: "numeric",
@@ -38,93 +33,165 @@ function formatDisplayDate(date: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return "";
 
   const parsedDate = new Date(`${date}T00:00:00`);
-  return Number.isNaN(parsedDate.getTime()) ? "" : dateFormatter.format(parsedDate);
+  return Number.isNaN(parsedDate.getTime())
+    ? ""
+    : dateFormatter.format(parsedDate);
 }
 
 function OrderContent() {
-  const searchParams = useSearchParams();
-  const queryDecor = searchParams.get("decor");
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [inscription, setInscription] = useState("");
+  const router = useRouter();
+
+  const [cake, setCake] = useState<CakeOrderDraft | null>(null);
+  const [isDraftResolved, setIsDraftResolved] = useState(false);
+  const [draftError, setDraftError] = useState("");
+  const [user, setUser] = useState<CurrentUser | null>(null);
+  const [isUserLoaded, setIsUserLoaded] = useState(false);
   const [pickupDate, setPickupDate] = useState("");
   const [showCalendar, setShowCalendar] = useState(false);
-  const [cake, setCake] = useState<OrderCake>(() => {
-    const weight = Number(searchParams.get("weight"));
-    const price = Number(searchParams.get("price"));
-
-    return {
-      ...defaultCake,
-      productId: searchParams.get("product_id") ?? "",
-      filling: searchParams.get("filling") ?? defaultCake.filling,
-      weight: Number.isFinite(weight) && weight > 0 ? weight : defaultCake.weight,
-      decor: queryDecor
-        ? queryDecor.split(",").map((item) => item.trim()).filter(Boolean)
-        : defaultCake.decor,
-      price: Number.isFinite(price) && price > 0 ? price : defaultCake.price,
-    };
-  });
-  const [draftError, setDraftError] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [occupancyByDate, setOccupancyByDate] = useState<Record<string, number>>(
+    {},
+  );
+  const [availabilityError, setAvailabilityError] = useState("");
+  const [availabilityReloadKey, setAvailabilityReloadKey] = useState(0);
+  const [daysOff, setDaysOff] = useState<string[]>([]);
 
   useEffect(() => {
-    const timeoutId = window.setTimeout(() => {
+    let isCurrent = true;
+
+    // sessionStorage доступен только в браузере, поэтому читаем черновик
+    // после монтирования. Чтение без удаления переживает двойной mount в dev.
+    void Promise.resolve().then(() => {
       try {
-        const draft = consumeCakeOrderDraft();
-        if (draft) {
-          setCake(draft);
+        // Черновик пишется только кнопкой «Заказать торт» на карточке товара.
+        // Прямой заход на /placing_order его не имеет и уводит в каталог.
+        const draft = getCakeOrderDraft();
+
+        if (!isCurrent) return;
+
+        if (!draft) {
+          console.error("USE EFFECT() replace is faled");
+          router.replace("/");
+          return;
         }
+
+        setCake(draft);
       } catch (error) {
         console.error("Не удалось загрузить конфигурацию торта.", error);
-        setDraftError("Не удалось загрузить выбранную конфигурацию торта.");
+        clearCakeOrderDraft();
+        if (isCurrent) {
+          setDraftError(
+            "Не удалось прочитать выбранный торт. Вернитесь в карточку товара и нажмите «Заказать торт» ещё раз.",
+          );
+        }
+      } finally {
+        if (isCurrent) setIsDraftResolved(true);
       }
-    }, 0);
+    });
 
-    return () => window.clearTimeout(timeoutId);
+    return () => {
+      isCurrent = false;
+    };
+  }, [router]);
+
+  useEffect(() => {
+    let isCurrent = true;
+
+    getCurrentUser()
+      .then((currentUser) => {
+        if (isCurrent) setUser(currentUser);
+      })
+      .catch((error: unknown) => {
+        console.error("Не удалось загрузить данные аккаунта.", error);
+      })
+      .finally(() => {
+        if (isCurrent) setIsUserLoaded(true);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
   }, []);
+
+  useEffect(() => {
+    let isCurrent = true;
+
+    getPickupAvailability()
+      .then((occupancy) => {
+        if (!isCurrent) return;
+        setAvailabilityError("");
+        setOccupancyByDate(occupancy);
+      })
+      .catch((error: unknown) => {
+        console.error("Не удалось загрузить доступность дат.", error);
+        if (isCurrent) {
+          setOccupancyByDate({});
+          setAvailabilityError(
+            error instanceof Error
+              ? error.message
+              : "Не удалось загрузить доступные даты. Попробуйте ещё раз.",
+          );
+        }
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [availabilityReloadKey]);
+
+  useEffect(() => {
+    let isCurrent = true;
+
+    loadDaysOff()
+      .then((loaded) => {
+        if (!isCurrent) return;
+        setDaysOff(loaded.map((dayOff) => dayOff.date));
+      })
+      .catch((error: unknown) => {
+        // Выходные — дополнительное ограничение: без них календарь
+        // продолжит работать по данным занятости.
+        console.error("Не удалось загрузить выходные дни.", error);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [availabilityReloadKey]);
 
   const formattedPickupDate = formatDisplayDate(pickupDate);
 
-  const handleSubmit = async () => {
+  async function handleSubmit() {
+    if (!cake) return;
+
     setSubmitError("");
     setSuccessMessage("");
 
-    if (!name.trim()) {
-      setSubmitError("Укажите ваше имя.");
-      return;
-    }
-    if (!phone.trim()) {
-      setSubmitError("Укажите номер телефона.");
-      return;
-    }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(pickupDate) || !formattedPickupDate) {
-      setSubmitError("Выберите дату самовывоза.");
-      return;
-    }
-    if (!cake.productId) {
-      setSubmitError("Не удалось определить выбранный торт. Вернитесь в каталог и выберите товар ещё раз.");
-      return;
-    }
+    // Бэкенд определяет покупателя по сессии, а начинку и декор — по ID.
+    const parsed = CreateOrderApiRequestSchema.safeParse({
+      delivery_date: pickupDate,
+      product_id: cake.productId,
+      filling_id: cake.fillingId || null,
+      decoration_id: cake.decorationId || null,
+      weight: String(cake.weight),
+    });
 
-    const decor = cake.decor.length > 0 ? cake.decor.join(", ") : "Без декора";
-    const fullDecor = inscription.trim()
-      ? `${decor} и надпись «${inscription.trim()}»`
-      : decor;
+    if (!parsed.success) {
+      setSubmitError(
+        parsed.error.issues[0]?.message ?? "Проверьте данные заказа.",
+      );
+      return;
+    }
 
     setIsSubmitting(true);
 
     try {
-      const result = await createOrder({
-        delivery_date: pickupDate,
-        product_id: cake.productId,
-        filling: cake.filling,
-        decor: fullDecor,
-        weight: String(cake.weight),
-      });
+      const result = await createOrderWithOptions(parsed.data);
 
       if (result.success) {
+        // Заказ создан — черновик больше не нужен, прямой заход будет закрыт.
+        clearCakeOrderDraft();
         setSuccessMessage(
           result.order?.id
             ? `${result.message} Номер заказа: ${result.order.id}`
@@ -139,13 +206,44 @@ function OrderContent() {
     } finally {
       setIsSubmitting(false);
     }
-  };
+  }
+
+  if (!isDraftResolved || (!cake && !draftError)) {
+    return (
+      <main className="mx-auto grid min-h-[60vh] max-w-xl place-items-center px-6 text-center">
+        <p className="text-sm text-second" role="status">
+          Загружаем данные заказа…
+        </p>
+      </main>
+    );
+  }
+
+  if (!cake) {
+    return (
+      <main className="mx-auto grid min-h-[60vh] max-w-xl place-items-center px-6 text-center">
+        <div role="alert">
+          <h1 className="text-2xl font-extrabold text-main">
+            Не удалось открыть оформление
+          </h1>
+          <p className="mt-3 text-sm leading-6 text-second">{draftError}</p>
+          <Link
+            href="/"
+            onClick={() => clearCakeOrderDraft()}
+            className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-accent px-5 text-sm font-bold text-white transition-colors hover:brightness-95"
+          >
+            Вернуться в каталог
+          </Link>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-page-below-header bg-screen px-4 py-6 text-main sm:px-8 sm:py-10">
       <div className="mx-auto w-full max-w-5xl">
         <Link
           href="/"
+          onClick={() => clearCakeOrderDraft()}
           className="mb-6 inline-flex min-h-10 items-center gap-2 rounded-full border border-border bg-white px-4 text-sm font-semibold text-second transition-colors hover:bg-card hover:text-main"
         >
           <ArrowLeft aria-hidden="true" size={16} />
@@ -160,7 +258,7 @@ function OrderContent() {
             Оформление заказа
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-second sm:text-base">
-            Оставьте контакты и выберите удобную дату самовывоза.
+            Проверьте данные аккаунта и выберите удобную дату самовывоза.
           </p>
         </header>
 
@@ -176,41 +274,54 @@ function OrderContent() {
                 </span>
                 <div>
                   <h2 id="contact-heading" className="text-base font-extrabold">
-                    Контактные данные
+                    Данные аккаунта
                   </h2>
                   <p className="mt-1 text-xs leading-5 text-second">
-                    Укажем их в заказе, чтобы связаться с вами.
+                    Заказ привязывается к вашему аккаунту автоматически.
                   </p>
                 </div>
               </div>
 
-              <div className="grid gap-5 sm:grid-cols-2">
-                <label className="grid gap-2 text-sm font-semibold text-main">
-                  Ваше имя
-                  <input
-                    type="text"
-                    name="name"
-                    autoComplete="name"
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    placeholder="Например, Анна"
-                    className="h-12 w-full rounded-xl border border-border bg-white px-4 text-sm font-normal outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/15"
-                  />
-                </label>
-
-                <label className="grid gap-2 text-sm font-semibold text-main">
-                  Номер телефона
-                  <input
-                    type="tel"
-                    name="phone"
-                    autoComplete="tel"
-                    value={phone}
-                    onChange={(event) => setPhone(event.target.value)}
-                    placeholder="+375 (__) ___-__-__"
-                    className="h-12 w-full rounded-xl border border-border bg-white px-4 text-sm font-normal outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/15"
-                  />
-                </label>
-              </div>
+              {!isUserLoaded ? (
+                <p className="text-sm text-second" role="status">
+                  Проверяем аккаунт…
+                </p>
+              ) : user ? (
+                <dl className="grid gap-4 sm:grid-cols-2">
+                  <div className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-screen px-4">
+                    <UserRound aria-hidden="true" size={17} className="text-accent" />
+                    <div className="min-w-0">
+                      <dt className="text-xs text-second">Имя</dt>
+                      <dd className="truncate text-sm font-semibold text-main">
+                        {user.name || "—"}
+                      </dd>
+                    </div>
+                  </div>
+                  <div className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-screen px-4">
+                    <MessageSquareText
+                      aria-hidden="true"
+                      size={17}
+                      className="text-accent"
+                    />
+                    <div className="min-w-0">
+                      <dt className="text-xs text-second">Email</dt>
+                      <dd className="truncate text-sm font-semibold text-main">
+                        {user.email || "—"}
+                      </dd>
+                    </div>
+                  </div>
+                </dl>
+              ) : (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="alert">
+                  <Link
+                    href={`/login?callbackUrl=${encodeURIComponent("/placing_order")}`}
+                    className="font-bold underline"
+                  >
+                    Войдите в аккаунт
+                  </Link>
+                  , чтобы отправить заказ.
+                </p>
+              )}
             </section>
 
             <section
@@ -241,6 +352,24 @@ function OrderContent() {
                 </span>
                 <CalendarDays aria-hidden="true" className="text-accent" size={18} />
               </button>
+
+              {availabilityError && (
+                <div
+                  className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5"
+                  role="alert"
+                >
+                  <p className="text-xs font-medium text-red-700">
+                    {availabilityError}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setAvailabilityReloadKey((key) => key + 1)}
+                    className="mt-2 min-h-9 rounded-lg border border-red-300 bg-white px-3 text-xs font-bold text-red-700 transition-colors hover:bg-red-100"
+                  >
+                    Повторить
+                  </button>
+                </div>
+              )}
             </section>
           </div>
 
@@ -279,7 +408,9 @@ function OrderContent() {
               <dl className="mt-5 space-y-3 text-sm">
                 <div className="flex items-center justify-between gap-4">
                   <dt className="text-second">Начинка</dt>
-                  <dd className="text-right font-semibold">{cake.filling}</dd>
+                  <dd className="text-right font-semibold">
+                    {cake.fillingName || "Без начинки"}
+                  </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4">
                   <dt className="text-second">Вес</dt>
@@ -290,7 +421,7 @@ function OrderContent() {
                 <div className="flex items-center justify-between gap-4">
                   <dt className="text-second">Декор</dt>
                   <dd className="text-right font-semibold">
-                    {cake.decor.length > 0 ? cake.decor.join(", ") : "Без декора"}
+                    {cake.decorationName || "Без декора"}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4">
@@ -300,17 +431,6 @@ function OrderContent() {
                   </dd>
                 </div>
               </dl>
-
-              <label className="mt-5 grid gap-2 text-sm font-semibold text-main">
-                Надпись на торте
-                <input
-                  type="text"
-                  value={inscription}
-                  onChange={(event) => setInscription(event.target.value)}
-                  placeholder="Например, С днём рождения!"
-                  className="h-11 w-full rounded-xl border border-border bg-white px-4 text-sm font-normal outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/15"
-                />
-              </label>
 
               <div className="my-5 border-t border-dashed border-border" />
 
@@ -322,12 +442,12 @@ function OrderContent() {
               </div>
 
               {draftError && (
-                <p className="mt-3 text-sm font-medium text-red-600" role="alert">
+                <p className="mt-3 text-sm font-medium text-red-700" role="alert">
                   {draftError}
                 </p>
               )}
               {submitError && (
-                <p className="mt-3 text-sm font-medium text-red-600" role="alert">
+                <p className="mt-3 text-sm font-medium text-red-700" role="alert">
                   {submitError}
                 </p>
               )}
@@ -339,9 +459,9 @@ function OrderContent() {
 
               <button
                 type="button"
-                disabled={isSubmitting}
-                className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-bold text-white transition-colors hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={isSubmitting || (isUserLoaded && !user)}
                 onClick={handleSubmit}
+                className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-bold text-white transition-colors hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <Check aria-hidden="true" size={17} />
                 {isSubmitting ? "Отправка..." : "Отправить заказ"}
@@ -352,7 +472,11 @@ function OrderContent() {
             </section>
 
             <div className="flex items-start gap-3 rounded-2xl border border-border bg-white/70 p-4 text-xs leading-5 text-second">
-              <PackageCheck aria-hidden="true" className="mt-0.5 shrink-0 text-accent" size={17} />
+              <PackageCheck
+                aria-hidden="true"
+                className="mt-0.5 shrink-0 text-accent"
+                size={17}
+              />
               <p>
                 Детали заказа и время самовывоза можно будет уточнить при
                 подтверждении.
@@ -367,6 +491,8 @@ function OrderContent() {
           onClose={() => setShowCalendar(false)}
           onSelect={setPickupDate}
           selectedDate={pickupDate || undefined}
+          occupancyByDate={occupancyByDate}
+          daysOff={daysOff}
         />
       )}
     </main>
@@ -374,9 +500,5 @@ function OrderContent() {
 }
 
 export default function PlacingOrder() {
-  return (
-    <Suspense fallback={<p className="p-4">Загрузка данных заказа...</p>}>
-      <OrderContent />
-    </Suspense>
-  );
+  return <OrderContent />;
 }

@@ -2,7 +2,8 @@
 
 import Image from "next/image";
 import { Check, Images, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import Modal from "@/components/ui/Modal";
 import type { LoadImageType } from "@/types/loadImageType";
 
 type UploadImagesProps = {
@@ -22,22 +23,6 @@ export default function UploadImages({
 }: UploadImagesProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [selected, setSelected] = useState<string[]>(selectedUrls);
-
-  useEffect(() => {
-    if (!isOpen) return;
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setIsOpen(false);
-    }
-
-    document.addEventListener("keydown", handleKeyDown);
-    document.body.style.overflow = "hidden";
-
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = "";
-    };
-  }, [isOpen]);
 
   const toggleImage = (url: string) => {
     setSelected((current) =>
@@ -67,20 +52,12 @@ export default function UploadImages({
         {buttonLabel}
       </button>
 
-      {isOpen && (
-        <div
-          className="fixed inset-0 z-50 grid place-items-center bg-brand-ink/35 px-4 backdrop-blur-[2px]"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setIsOpen(false);
-          }}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="upload-images-title"
-            className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-brand-border bg-brand-surface shadow-2xl"
-          >
+      <Modal
+        open={isOpen}
+        onClose={() => setIsOpen(false)}
+        labelledBy="upload-images-title"
+        className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-brand-border bg-brand-surface shadow-2xl"
+      >
             <header className="flex items-start justify-between gap-4 border-b border-brand-border px-5 py-4 phone:px-6">
               <div>
                 <h2 id="upload-images-title" className="text-xl font-extrabold text-brand-ink">
@@ -92,6 +69,7 @@ export default function UploadImages({
               </div>
               <button
                 type="button"
+                data-autofocus
                 onClick={() => setIsOpen(false)}
                 aria-label="Закрыть окно"
                 className="grid size-10 flex-none place-items-center rounded-full text-brand-muted transition-colors hover:bg-brand-soft"
@@ -165,9 +143,7 @@ export default function UploadImages({
                 </button>
               </div>
             </footer>
-          </section>
-        </div>
-      )}
+      </Modal>
     </>
   );
 }
