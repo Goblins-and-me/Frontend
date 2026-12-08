@@ -5,80 +5,37 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from 'next/navigation';
 import Image from "next/image";
 import { ChevronLeft, ChevronRight, Check } from 'lucide-react';
-import { Products } from '@/services/ProductService';
-import { saveCakeOrderDraft } from '@/services/CakeOrderDraft';
-import { getProductCard } from './actions';
-import type { ProductCard } from '@/types/productCard';
-
-const fallbackFillings = ['«Сникерс»', '«Красный бархат»', '«Манго-маракуйя»'];
-const fallbackDecorations = ['Свежие ягоды', 'Шоколадные фигуры', 'Печать фото'];
-
-const fillingPrices: Record<string, number> = {
-  snickers: 0,
-  сникерс: 0,
-  velvet: 5,
-  'красный бархат': 5,
-  mango: 8,
-  манго: 8,
-  'манго-маракуйя': 8,
-  'манго маракуйя': 8,
-};
-
-const decorationPrices: Record<string, number> = {
-  berries: 15,
-  ягоды: 15,
-  'свежие ягоды': 15,
-  figures: 20,
-  фигуры: 20,
-  'шоколадные фигуры': 20,
-  photo: 10,
-  фото: 10,
-  'печать фото': 10,
-};
+import { calculateConfiguredPrice } from "@/domain/pricing";
+import ProductReviews from "@/components/reviews/ProductReviews";
+import { getProductCard } from "./actions";
+import {
+  saveCakeOrderDraft,
+  type CakeOrderDraft,
+} from "@/services/CakeOrderDraft";
+import type { Product } from "@/types/product";
 
 const priceFormatter = new Intl.NumberFormat('ru-RU', {
   maximumFractionDigits: 2,
 });
-
-function normalizeOptionName(value: string): string {
-  return value
-    .replace(/[«»"']/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLocaleLowerCase('ru-RU');
-}
 
 export default function ProductPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
 
   const [weight, setWeight] = useState<number>(1);
-  const [filling, setFilling] = useState<string>(fallbackFillings[0]);
-  const [decor, setDecor] = useState<Record<string, boolean>>({});
+  const [fillingId, setFillingId] = useState<string>("");
+  const [decorationId, setDecorationId] = useState<string | null>(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [isConfiguring, setIsConfiguring] = useState<boolean>(false);
-  const [hasConfigured, setHasConfigured] = useState<boolean>(false);
-  const [orderDraftError, setOrderDraftError] = useState("");
 
-  const [productCard, setProductCard] = useState<ProductCard | null>(null);
+  const [productCard, setProductCard] = useState<Product | null>(null);
   const [loadedProductId, setLoadedProductId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [orderDraftError, setOrderDraftError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const isLoading = loadedProductId !== id;
 
-  const staticProduct = Products.find((item) => String(item.id) === id);
-  const fallbackProduct: ProductCard | null = staticProduct
-    ? {
-        id: String(staticProduct.id),
-        name: staticProduct.name,
-        images: [staticProduct.image],
-        description: staticProduct.description,
-        fillings: [...fallbackFillings],
-        decorations: [...fallbackDecorations],
-        minWeight: 1,
-        maxWeight: 5,
-        price: staticProduct.price,
-      }
-    : null;
-  const selectedProduct = productCard ?? fallbackProduct;
+  const selectedProduct = productCard;
 
   useEffect(() => {
     let isCurrent = true;
@@ -87,25 +44,25 @@ export default function ProductPage() {
       .then((product) => {
         if (!isCurrent) return;
 
+        setLoadError(null);
         setProductCard(product);
         setIsConfiguring(false);
-        setHasConfigured(false);
         setActiveImageIndex(0);
-        setDecor({});
+        setDecorationId(null);
         setWeight(product?.minWeight ?? 1);
-        setFilling(product?.fillings[0] ?? '');
+        setFillingId(product?.fillingOptions[0]?.id ?? "");
       })
       .catch((error: unknown) => {
         console.error("Не удалось загрузить карточку товара.", error);
         if (!isCurrent) return;
 
+        setLoadError("Не удалось загрузить карточку торта. Попробуйте ещё раз.");
         setProductCard(null);
         setIsConfiguring(false);
-        setHasConfigured(false);
         setActiveImageIndex(0);
-        setDecor({});
+        setDecorationId(null);
         setWeight(1);
-        setFilling(fallbackFillings[0]);
+        setFillingId("");
       })
       .finally(() => {
         if (isCurrent) setLoadedProductId(id);
@@ -114,11 +71,10 @@ export default function ProductPage() {
     return () => {
       isCurrent = false;
     };
-  }, [id]);
+  }, [id, reloadKey]);
 
-  const handleDecorChange = (name: string) => {
-    setDecor((current) => ({ ...current, [name]: !current[name] }));
-    setHasConfigured(true);
+  const handleDecorationChange = (id: string) => {
+    setDecorationId((current) => (current === id ? null : id));
   };
 
   if (isLoading) {
@@ -141,8 +97,25 @@ export default function ProductPage() {
   if (!selectedProduct) {
     return (
       <main className="mx-auto flex min-h-[60vh] max-w-3xl flex-col items-center justify-center gap-4 px-6 text-center">
-        <h1 className="text-2xl font-bold text-main">Торт не найден</h1>
-        <p className="text-second">Возможно, товар был удален или ссылка устарела.</p>
+        <h1 className="text-2xl font-bold text-main">
+          {loadError ? "Не удалось загрузить торт" : "Торт не найден"}
+        </h1>
+        <p className="text-second" role={loadError ? "alert" : undefined}>
+          {loadError ?? "Возможно, товар был удалён или ссылка устарела."}
+        </p>
+        {loadError && (
+          <button
+            type="button"
+            onClick={() => {
+              setLoadError(null);
+              setLoadedProductId(null);
+              setReloadKey((key) => key + 1);
+            }}
+            className="rounded-xl bg-brand-accent px-5 py-3 text-sm font-bold text-white transition-colors hover:brightness-95"
+          >
+            Повторить
+          </button>
+        )}
         <Link href="/" className="font-semibold text-accent hover:underline">
           Вернуться в каталог
         </Link>
@@ -151,15 +124,12 @@ export default function ProductPage() {
   }
 
   const productPrice = selectedProduct.price;
-  const fillings = selectedProduct.fillings;
-  const decorations = selectedProduct.decorations;
+  const fillings = selectedProduct.fillingOptions;
+  const decorations = selectedProduct.decorationOptions;
   const minWeight = selectedProduct.minWeight;
   const maxWeight = Math.max(minWeight, selectedProduct.maxWeight);
   const basePricePerKg =
-    Number.isFinite(productPrice) && productPrice > 0
-      ? productPrice / minWeight
-      : 60;
-  const fillingExtraPerKg = fillingPrices[normalizeOptionName(filling)] ?? 0;
+    Number.isFinite(productPrice) && productPrice > 0 ? productPrice : 0;
 
   const productImages = selectedProduct.images;
 
@@ -175,50 +145,56 @@ export default function ProductPage() {
     );
   };
 
-  const calculatePrice = (): number => {
-    const decorationsCost = decorations.reduce(
-      (total, item) =>
-        decor[item]
-          ? total + (decorationPrices[normalizeOptionName(item)] ?? 0)
-          : total,
-      0,
-    );
+  const selectedFilling =
+    fillings.find((option) => option.id === fillingId) ?? fillings[0] ?? null;
+  const selectedDecoration =
+    decorations.find((option) => option.id === decorationId) ?? null;
 
-    return Math.round((basePricePerKg + fillingExtraPerKg) * weight + decorationsCost);
-  };
+  // Бэкенд считает так: cake_price * weight + filling.price + decoration.price.
+  const calculatePrice = (): number =>
+    calculateConfiguredPrice({
+      basePrice: productPrice,
+      weight,
+      fillingPrice: selectedFilling?.price ?? 0,
+      decorationPrice: selectedDecoration?.price ?? 0,
+    });
 
-  const orderPrice =
-    isConfiguring || hasConfigured
-      ? calculatePrice()
-      : Number.isFinite(productPrice)
-        ? productPrice
-        : 0;
-  const priceText = `${priceFormatter.format(orderPrice)} BYN`;
+  const currentPrice = calculatePrice();
 
-  const handlePlaceOrder = () => {
-    try {
-      saveCakeOrderDraft({
-        productId: selectedProduct.id,
-        title: selectedProduct.name,
-        description: selectedProduct.description,
-        image: activeImage || "/cake.png",
-        weight,
-        filling,
-        decor: decorations.filter((item) => decor[item]),
-        price: orderPrice,
-      });
-      router.push("/placing_order");
-    } catch (error) {
-      console.error("Не удалось сохранить конфигурацию торта для заказа.", error);
-      setOrderDraftError("Не удалось подготовить заказ. Попробуйте ещё раз.");
-    }
-  };
+  const priceText = `${priceFormatter.format(currentPrice)} BYN`;
 
   const product = {
     title: selectedProduct.name,
     description: selectedProduct.description,
     price_sea: priceText,
   };
+
+  function handleOrder() {
+    if (!selectedProduct) return;
+
+    // Черновик сохраняется до перехода: placing_order не знает о товаре иначе.
+    const draft: CakeOrderDraft = {
+      productId: selectedProduct.id,
+      title: selectedProduct.name,
+      description: selectedProduct.description,
+      image: productImages[0] ?? "/cake.png",
+      weight,
+      fillingId: selectedFilling?.id ?? "",
+      fillingName: selectedFilling?.name ?? "",
+      decorationId: selectedDecoration?.id || null,
+      decorationName: selectedDecoration?.name ?? null,
+      price: currentPrice,
+    };
+
+    try {
+      saveCakeOrderDraft(draft);
+      setOrderDraftError(null);
+      router.push("/placing_order");
+    } catch (error) {
+      console.error("Не удалось сохранить настройки торта для заказа.", error);
+      setOrderDraftError("Не удалось подготовить заказ. Попробуйте ещё раз.");
+    }
+  }
 
   return (
     <div className="mx-auto w-full max-w-xl bg-screen antialiased md:max-w-3xl lg:max-w-7xl">
@@ -339,7 +315,6 @@ export default function ProductPage() {
                       value={weight}
                       onChange={(e) => {
                         setWeight(parseFloat(e.target.value));
-                        setHasConfigured(true);
                       }}
                       className="w-full h-1.5 bg-neutral-100 rounded-lg appearance-none cursor-pointer accent-accent"
                     />
@@ -351,25 +326,24 @@ export default function ProductPage() {
                   <h4 className="font-bold text-main text-sm mb-3">Выбор начинки</h4>
                   {fillings.length > 0 ? (
                     <div className="space-y-2">
-                      {fillings.map((fillingItem) => {
-                        const isSelected = filling === fillingItem;
-                        const extra = fillingPrices[normalizeOptionName(fillingItem)] ?? 0;
+                      {fillings.map((option) => {
+                        const isSelected = selectedFilling?.id === option.id;
+                        const extra = option.price;
                         return (
                           <button
-                            key={fillingItem}
+                            key={option.id || option.name}
                             type="button"
-                            onClick={() => {
-                              setFilling(fillingItem);
-                              setHasConfigured(true);
-                            }}
+                            onClick={() => setFillingId(option.id)}
                             className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-xs font-bold transition-all ${isSelected
                               ? 'bg-card border-accent text-accent'
                               : 'bg-white border-neutral-100 text-main hover:bg-screen'
                               }`}
                           >
-                            <span>{fillingItem}</span>
+                            <span>{option.name}</span>
                             <span className={isSelected ? 'text-accent/80 font-medium' : 'text-neutral-400 font-medium'}>
-                              {extra > 0 ? `+${extra} BYN / кг` : 'Базовая'}
+                              {extra > 0
+                                ? `+${priceFormatter.format(extra)} BYN`
+                                : 'Базовая'}
                             </span>
                           </button>
                         );
@@ -384,16 +358,20 @@ export default function ProductPage() {
                   <h4 className="font-bold text-main text-sm mb-3">Декор торта</h4>
                   {decorations.length > 0 ? (
                     <div className="space-y-3">
-                      {decorations.map((decorItem) => {
-                        const isChecked = Boolean(decor[decorItem]);
-                        const extra = decorationPrices[normalizeOptionName(decorItem)] ?? 0;
+                      {decorations.map((option) => {
+                        const isChecked = selectedDecoration?.id === option.id;
+                        const extra = option.price;
                         return (
-                          <label key={decorItem} className="flex items-center justify-between cursor-pointer group">
+                          <label
+                            key={option.id || option.name}
+                            className="flex items-center justify-between cursor-pointer group"
+                          >
                             <div className="flex items-center gap-3">
                               <input
-                                type="checkbox"
+                                type="radio"
+                                name="decoration"
                                 checked={isChecked}
-                                onChange={() => handleDecorChange(decorItem)}
+                                onChange={() => handleDecorationChange(option.id)}
                                 className="hidden"
                               />
                               <div className={`w-5 h-5 rounded-md flex items-center justify-center border transition-all ${isChecked
@@ -404,10 +382,12 @@ export default function ProductPage() {
                                   <Check className="w-3.5 h-3.5 text-white" strokeWidth={3} />
                                 )}
                               </div>
-                              <span className="text-xs font-semibold text-main">{decorItem}</span>
+                              <span className="text-xs font-semibold text-main">{option.name}</span>
                             </div>
                             <span className="text-xs font-bold text-neutral-400 text-right">
-                              {extra > 0 ? `+${extra} BYN` : 'Бесплатно'}
+                              {extra > 0
+                                ? `+${priceFormatter.format(extra)} BYN`
+                                : 'Бесплатно'}
                             </span>
                           </label>
                         );
@@ -432,10 +412,7 @@ export default function ProductPage() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => {
-                    setHasConfigured(true);
-                    setIsConfiguring(false);
-                  }}
+                  onClick={() => setIsConfiguring(false)}
                   className="w-full rounded-2xl bg-accent py-4 text-sm font-bold tracking-wide text-white shadow-sm transition-all duration-200 hover:opacity-90 active:scale-95 md:hidden"
                 >
                   Подтвердить : {product.price_sea}
@@ -455,13 +432,17 @@ export default function ProductPage() {
               </div>
               <button
                 type="button"
-                onClick={handlePlaceOrder}
+                onClick={handleOrder}
                 className="rounded-2xl bg-accent px-6 py-3.5 text-sm font-bold tracking-wide text-white shadow-sm transition-all duration-200 hover:opacity-90 active:scale-95 lg:whitespace-nowrap"
               >
                 Заказать торт
               </button>
             </footer>
           </div>
+        </div>
+
+        <div className="px-6 pb-10 md:px-8 lg:px-10">
+          <ProductReviews productId={selectedProduct.id} />
         </div>
       </main>
     </div>

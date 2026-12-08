@@ -1,5 +1,11 @@
-export type KnownOrderStatus = 'pending' | 'completed' | 'cancelled' | 'ready';
-export type UserOrderStatus = KnownOrderStatus | string;
+export type KnownOrderStatus =
+  | 'pending'
+  | 'in_progress'
+  | 'completed'
+  | 'cancelled';
+// `string & {}` сохраняет автодополнение для известных статусов,
+// но не ломает разбор ответа бэкенда с новым статусом.
+export type UserOrderStatus = KnownOrderStatus | (string & {});
 
 export type UserOrder = {
   id: string;
@@ -9,6 +15,17 @@ export type UserOrder = {
   readyAt: string;
   order_price: number;
   status: UserOrderStatus;
+};
+
+export type AdminOrder = UserOrder & {
+  customer: {
+    name: string;
+    phone: string;
+    email: string;
+  };
+  filling: string;
+  decor: string;
+  weight: string;
 };
 
 export interface OrderProduct {
@@ -79,12 +96,3 @@ export type OrderStatusUpdateResponse = {
   order_id: string,
   new_status: string
 }
-
-export type AdminUserOrder = {
-  id: string;
-  title: string;
-  // placedAt: string;
-  readyAt: string;
-  order_price: number;
-  status: UserOrderStatus;
-};

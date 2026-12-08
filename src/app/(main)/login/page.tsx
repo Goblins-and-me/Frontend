@@ -5,6 +5,22 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { signIn } from "next-auth/react";
 
+function getCallbackUrl(): string {
+  const callbackUrl = new URLSearchParams(window.location.search).get(
+    "callbackUrl",
+  );
+  if (!callbackUrl) return "/profile";
+
+  try {
+    const target = new URL(callbackUrl, window.location.origin);
+    if (target.origin !== window.location.origin) return "/profile";
+
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch {
+    return "/profile";
+  }
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +43,7 @@ export default function LoginPage() {
       });
 
       if (result?.ok) {
-        router.replace("/profile");
+        router.replace(getCallbackUrl());
         router.refresh();
       } else {
         setError("Проверьте email и пароль и попробуйте ещё раз.");

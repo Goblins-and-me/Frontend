@@ -30,10 +30,10 @@ export default function Home() {
         if (!isCurrent) return;
         setCakes(
           products.map((product) => ({
-            image: product.image_url || product.images?.[0] || "/cake.png",
+            image: product.images[0] || "/cake.png",
             name: product.name,
             description: product.description,
-            price: Number(product.cake_price),
+            price: product.price,
             link: `/product_card/${encodeURIComponent(String(product.id))}`,
           })),
         );

@@ -1,6 +1,7 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { cookies } from "next/headers";
+import { getBackendUrl } from "@/lib/backendUrl";
 
 // Хелпер: переносит Set-Cookie из ответа FastAPI в браузер пользователя
 async function forwardBackendCookies(res: Response) {
@@ -60,7 +61,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
         try {
           // 1. Запрос на FastAPI с сервера Next.js
-          const res = await fetch(`${process.env.BACKEND_URL}/api/auth/login`, {
+          const res = await fetch(`${getBackendUrl()}/api/auth/login`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -87,6 +88,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             email: data.user.email,
             name: data.user.name,
             is_admin: Boolean(data.user.is_admin),
+            phone: data.user.phone,
           };
         } catch (error) {
           console.error("Ошибка авторизации на бэкенде:", error);
@@ -101,6 +103,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       if (user) {
         token.id = user.id;
         token.is_admin = Boolean(user.is_admin);
+        token.phone = user.phone;
       }
       return token;
     },
@@ -109,6 +112,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       if (token && session.user) {
         session.user.id = token.id as string;
         session.user.is_admin = Boolean(token.is_admin);
+        session.user.phone = token.phone;
       }
       return session;
     },

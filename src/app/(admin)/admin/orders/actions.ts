@@ -1,48 +1,28 @@
 "use server";
 
-import { auth } from "@/auth";
+import { KnownOrderStatusSchema } from "@/lib/schemas/order";
 import {
   deleteOrder as deleteOrderRequest,
   fetchUsersOrders,
   updateOrderStatus as updateOrderStatusRequest,
 } from "@/services/AdminOrderService";
-import type { KnownOrderStatus } from "@/types/order";
-
-const orderStatuses: KnownOrderStatus[] = [
-  "pending",
-  "ready",
-  "completed",
-  "cancelled",
-];
-
-function isOrderStatus(status: string): status is KnownOrderStatus {
-  return orderStatuses.some((knownStatus) => knownStatus === status);
-}
-
-async function assertAdminAccess() {
-  const session = await auth();
-  if (!session?.user?.is_admin) {
-    throw new Error("Недостаточно прав для управления заказами.");
-  }
-}
 
 export async function loadAdminOrders() {
-  await assertAdminAccess();
   return fetchUsersOrders();
 }
 
 export async function changeAdminOrderStatus(orderId: string, status: string) {
-  await assertAdminAccess();
-  if (!orderId || !isOrderStatus(status)) {
+  const parsedStatus = KnownOrderStatusSchema.safeParse(status);
+
+  if (!orderId.trim() || !parsedStatus.success) {
     throw new Error("Некорректный заказ или статус.");
   }
 
-  return updateOrderStatusRequest(orderId, status);
+  return updateOrderStatusRequest(orderId, parsedStatus.data);
 }
 
 export async function removeAdminOrder(orderId: string) {
-  await assertAdminAccess();
-  if (!orderId) {
+  if (!orderId.trim()) {
     throw new Error("Не указан номер заказа.");
   }
 

@@ -3,35 +3,32 @@ import SearchInput from "@/components/admin/SearchInput";
 import { ShoppingBag, RussianRuble, UsersRound } from "lucide-react";
 
 export default function Admin() {
-  const values = {
-    newOrders: 0,
-    revenue: 0,
-    activeUsers: 0,
-  };
-
   return (
     <div className="p-4">
       <SearchInput
         placeholder="Поиск по разделам: заказы, галерея..."
       />
-      <h2 className="text-main mt-4 font-inter font-extrabold text-base">
+      <h1 className="text-main mt-4 font-inter font-extrabold text-base">
         Сводка за сегодня
-      </h2>
+      </h1>
+      <p className="mt-1 text-xs text-brand-subtle" role="status">
+        Показатели появятся после подключения аналитики
+      </p>
       <AnaliticCard
         title="Новых заказов"
-        revenue={`+${values.newOrders}`}
+        revenue="—"
         ImageProp={ShoppingBag}
         backgroundColor="#ff949a"
       />
       <AnaliticCard
         title="Выручка"
-        revenue={`${values.revenue}`}
+        revenue="—"
         ImageProp={RussianRuble}
         backgroundColor="#66bb6a"
       />
       <AnaliticCard
         title="Активных пользователей"
-        revenue={`${values.activeUsers} онлайн`}
+        revenue="—"
         ImageProp={UsersRound}
         backgroundColor="#009688"
       />
