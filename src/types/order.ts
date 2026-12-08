@@ -51,6 +51,28 @@ export interface OrdersApiResponse {
   orders: ServerResponseOrder[];
 }
 
+export interface CustomerInfo {
+  name: string;
+  phone: string;
+  email: string;
+}
+
+export interface OrderAdminResponse {
+  id: string;
+  delivery_date: string;
+  product_name: string;
+  custormer: CustomerInfo;
+  filling: string;
+  decor: string;
+  weight: string;
+  order_price: string | number;
+  order_status: OrderStatus;
+} 
+
+export interface OrdersAdminResponse {
+  orders: OrderAdminResponse[];
+}
+
 export interface AdminCalendarOrder {
   id: string;
   order_status: string;

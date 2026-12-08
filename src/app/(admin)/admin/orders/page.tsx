@@ -6,7 +6,7 @@ import {
   loadAdminOrders,
   removeAdminOrder,
 } from "./actions";
-import type { KnownOrderStatus, UserOrder } from "@/types/order";
+import type { AdminUserOrder, KnownOrderStatus, UserOrder } from "@/types/order";
 
 type Filter = "all" | KnownOrderStatus;
 
@@ -58,7 +58,7 @@ function formatOrderDate(date: string): string {
 }
 
 export default function Orders() {
-  const [orders, setOrders] = useState<UserOrder[]>([]);
+  const [orders, setOrders] = useState<AdminUserOrder[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);

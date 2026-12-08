@@ -72,11 +72,11 @@ export default function OrderCard({
         </div>
 
         <div className="my-5 grid grid-cols-2 gap-3 max-xs:grid-cols-1 max-xs:my-4">
-          <div className="flex min-w-0 items-center gap-3 rounded-2xl bg-screen p-3">
+          {/* <div className="flex min-w-0 items-center gap-3 rounded-2xl bg-screen p-3">
             <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-card text-brand-highlight">
               <Clock3 aria-hidden="true" size={17} />
             </span>
-          </div>
+          </div> */}
 
           <div className="flex min-w-0 items-center gap-3 rounded-2xl bg-screen p-3">
             <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-card text-brand-highlight">

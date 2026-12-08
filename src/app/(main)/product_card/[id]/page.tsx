@@ -416,6 +416,11 @@ export default function ProductPage() {
               )}
             </div>
 
+            {orderDraftError && (
+              <p className="mt-3 text-sm text-red-600" role="alert">
+                {orderDraftError}
+              </p>
+            )}
             <footer className={`flex items-center justify-between border-t border-neutral-100 p-5 backdrop-blur-md${isConfiguring ? " hidden md:flex" : ""} lg:mt-6 lg:border-t-brand-border lg:bg-transparent lg:px-0 lg:pt-5 lg:pb-0 lg:backdrop-blur-none`}>
               <div className="flex flex-col">
                 <span className="mb-0.5 text-xs font-bold uppercase tracking-wider text-neutral-400">Стоимость:</span>
