@@ -3,15 +3,16 @@
 // import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, User, ShoppingBag } from 'lucide-react';
+import { Home, User, ShoppingBag, MessagesSquare } from 'lucide-react';
 
 export default function Footer() {
   const pathname = usePathname();
 
   const navItems = [
     { label: 'Главная', href: '/', icon: Home },
+    { label: 'Заказы', href: '/order', icon: ShoppingBag },
+    { label: 'Сообщения', href: '/messages', icon: MessagesSquare },
     { label: 'Профиль', href: '/profile', icon: User },
-    { label: 'Мои заказы', href: '/order', icon: ShoppingBag },
   ];
 
   return (

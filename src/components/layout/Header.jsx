@@ -1,10 +1,17 @@
 import Link from "next/link";
-import { Home, MapPin, ShoppingBag, UserRound } from "lucide-react";
+import {
+  Home,
+  MapPin,
+  MessagesSquare,
+  ShoppingBag,
+  UserRound,
+} from "lucide-react";
 
 const navItems = [
   { label: "Главная", Icon: Home, href: "/" },
   { label: "Профиль", Icon: UserRound, href: "/profile" },
   { label: "Мои заказы", Icon: ShoppingBag, href: "/order" },
+  { label: "Сообщения", Icon: MessagesSquare, href: "/messages" },
 ];
 
 export default function Header() {

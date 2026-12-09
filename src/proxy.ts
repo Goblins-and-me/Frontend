@@ -1,7 +1,7 @@
 import { auth } from "@/auth";
 import { NextResponse } from "next/server";
 
-const privateRoute = /^\/(profile|order|placing_order)(\/|$)/;
+const privateRoute = /^\/(profile|order|placing_order|messages)(\/|$)/;
 const adminRoute = /^\/admin(\/|$)/;
 
 export const proxy = auth((request) => {
@@ -23,6 +23,7 @@ export const config = {
     "/profile/:path*",
     "/order/:path*",
     "/placing_order/:path*",
+    "/messages/:path*",
     "/admin/:path*",
   ],
 };

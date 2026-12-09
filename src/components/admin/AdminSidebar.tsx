@@ -9,6 +9,7 @@ import {
   Image as GalleryIcon,
   Layers,
   MessageSquare,
+  MessagesSquare,
   ShoppingBag,
   Users,
 } from "lucide-react";
@@ -24,6 +25,7 @@ export default function AdminSidebar() {
     { name: "Справочник", href: "/admin/catalog", icon: Layers },
     { name: "Галерея", href: "/admin/gallery", icon: GalleryIcon },
     { name: "Заказы", href: "/admin/orders", icon: ShoppingBag },
+    { name: "Чаты", href: "/admin/chats", icon: MessagesSquare },
     { name: "Отзывы", href: "/admin/reviews", icon: MessageSquare },
     { name: "Пользователи", href: "/admin/users", icon: Users },
   ];

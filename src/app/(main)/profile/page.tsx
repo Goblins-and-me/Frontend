@@ -1,7 +1,13 @@
 import { auth, signOut } from "@/auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { LogOut, Mail, ShoppingBag, UserRound } from "lucide-react";
+import {
+  LogOut,
+  Mail,
+  MessagesSquare,
+  ShoppingBag,
+  UserRound,
+} from "lucide-react";
 import DeleteAccountModal from "@/components/profile/DeleteAccountModal";
 
 export default async function ProfilePage() {
@@ -94,6 +100,20 @@ export default async function ProfilePage() {
               <span className="min-w-0 flex-1">
                 <span className="block text-xs font-medium text-second">Заказы</span>
                 <span className="block text-sm font-bold">Мои заказы</span>
+              </span>
+              <span aria-hidden="true" className="text-lg text-second">›</span>
+            </Link>
+
+            <Link
+              href="/messages"
+              className="flex min-w-0 items-center gap-3 rounded-2xl bg-screen p-4 transition-colors hover:bg-card"
+            >
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-card text-accent">
+                <MessagesSquare aria-hidden="true" size={19} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs font-medium text-second">Чат</span>
+                <span className="block text-sm font-bold">Написать кондитеру</span>
               </span>
               <span aria-hidden="true" className="text-lg text-second">›</span>
             </Link>
