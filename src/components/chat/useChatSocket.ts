@@ -11,12 +11,21 @@ type UseChatSocketOptions = {
 
 /**
  * Подключается к STOMP-эндпоинту `/ws` через тот же origin.
- * Next.js проксирует `/ws` на Spring (см. `next.config.ts`), поэтому браузер
- * автоматически отправляет httpOnly-cookie `access_token`.
+ * nginx проксирует `/ws` на Spring с пробросом Upgrade (см. deploy/nginx),
+ * поэтому браузер автоматически отправляет httpOnly-cookie `access_token`.
  */
 function resolveBrokerUrl(): string {
   const configured = process.env.NEXT_PUBLIC_WS_URL?.trim();
   if (configured) return configured;
+
+  const hostname = window.location.hostname;
+  if (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "[::1]"
+  ) {
+    return `ws://${hostname}:8080/ws`;
+  }
 
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   return `${protocol}//${window.location.host}/ws`;

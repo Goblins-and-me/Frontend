@@ -44,6 +44,9 @@ async function forwardBackendCookies(res: Response) {
 }
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
+  // За nginx Host и X-Forwarded-Proto пробрасываются с публичного домена;
+  // без trustHost NextAuth считает такой Host недоверенным.
+  trustHost: true,
   session: {
     strategy: "jwt",
   },
