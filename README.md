@@ -52,9 +52,11 @@ npm run dev
 ```
 Откройте [http://localhost:3000](http://localhost:3000) в браузере для просмотра результата.
 
-### Деплой за nginx
+### WebSocket в production
 
-В продакшене `/ws` (WebSocket/STOMP) проксирует nginx на том же домене, что и фронтенд: Next.js `rewrites()` не поддерживают `Upgrade: websocket`, а браузер должен отправлять httpOnly-cookie `access_token` на тот же origin. Готовый конфиг и инструкция — в [`deploy/nginx/README.md`](deploy/nginx/README.md) и [`deploy/nginx/sweet-story.conf`](deploy/nginx/sweet-story.conf).
+На Vercel `/api/ws` обрабатывает Route Handler и передаёт STOMP WebSocket на Spring, используя `BACKEND_URL` и cookie `access_token`. В настройках Vercel задайте `BACKEND_URL`, включите Fluid Compute и разрешите origin production-фронтенда в Spring. Клиент подключается к тому же домену; `NEXT_PUBLIC_WS_URL` в Vercel задавать не нужно.
+
+Для self-hosted deployment можно использовать Nginx вместо Vercel Route Handler. Инструкции для обоих вариантов и локального WSL-прокси — в [`deploy/nginx/README.md`](deploy/nginx/README.md).
 
 ### Cloudinary для фото в админ-панели
 1. Создайте в Cloudinary **unsigned upload preset** и ограничьте в нём допустимые типы файлов и размер загрузки.

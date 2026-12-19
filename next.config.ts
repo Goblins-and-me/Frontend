@@ -11,7 +11,7 @@ const cspHeader = [
   "font-src 'self'",
   /**
    * `connect-src 'self'` в Firefox не покрывает WebSocket-схемы, поэтому
-   * HMR (`/ _next/hmr`) и STOMP (`/ws`) соединения блокировались.
+   * HMR (`/_next/hmr`) и STOMP (`/api/ws`) соединения блокировались.
    */
   "connect-src 'self' ws: wss:",
   "object-src 'none'",
@@ -36,8 +36,8 @@ const nextConfig: NextConfig = {
     ],
   },
 
-  // WebSocket `/ws` проксирует nginx на том же домене (см. deploy/nginx/sweet-story.conf).
-  // Next.js rewrites не поддерживают Upgrade: websocket, поэтому здесь их нет.
+  // Production WebSocket gateway: src/app/api/ws/route.ts.
+  // Для self-hosted deployment вместо него можно использовать deploy/nginx.
 
   async headers() {
     return [
