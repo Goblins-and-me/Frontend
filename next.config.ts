@@ -1,6 +1,5 @@
 import type { NextConfig } from "next";
 
-const backendUrl = process.env.BACKEND_URL?.replace(/\/+$/, "");
 const isDev = process.env.NODE_ENV === "development";
 const cloudinaryWidget = "https://upload-widget.cloudinary.com";
 
@@ -37,19 +36,8 @@ const nextConfig: NextConfig = {
     ],
   },
 
-  /**
-   * STOMP-эндпоинт бэкенда проксируем через тот же origin, что и фронтенд.
-   * Иначе браузер не отправит httpOnly-cookie `access_token`, потому что она
-   * выставлена на домене Next.js, а не на домене Spring.
-   */
-  async rewrites() {
-    if (!backendUrl) return [];
-
-    return [
-      { source: "/ws", destination: `${backendUrl}/ws` },
-      { source: "/ws/:path*", destination: `${backendUrl}/ws/:path*` },
-    ];
-  },
+  // WebSocket `/ws` проксирует nginx на том же домене (см. deploy/nginx/sweet-story.conf).
+  // Next.js rewrites не поддерживают Upgrade: websocket, поэтому здесь их нет.
 
   async headers() {
     return [

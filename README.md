@@ -52,6 +52,10 @@ npm run dev
 ```
 Откройте [http://localhost:3000](http://localhost:3000) в браузере для просмотра результата.
 
+### Деплой за nginx
+
+В продакшене `/ws` (WebSocket/STOMP) проксирует nginx на том же домене, что и фронтенд: Next.js `rewrites()` не поддерживают `Upgrade: websocket`, а браузер должен отправлять httpOnly-cookie `access_token` на тот же origin. Готовый конфиг и инструкция — в [`deploy/nginx/README.md`](deploy/nginx/README.md) и [`deploy/nginx/sweet-story.conf`](deploy/nginx/sweet-story.conf).
+
 ### Cloudinary для фото в админ-панели
 1. Создайте в Cloudinary **unsigned upload preset** и ограничьте в нём допустимые типы файлов и размер загрузки.
 2. Добавьте в `.env.local`:
