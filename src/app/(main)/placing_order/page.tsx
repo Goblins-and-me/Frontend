@@ -8,11 +8,15 @@ import {
   ArrowLeft,
   CalendarDays,
   Check,
+  CircleAlert,
+  CircleCheck,
   MessageSquareText,
   PackageCheck,
   UserRound,
+  X,
 } from "lucide-react";
 import Calendar from "@/components/calendar/Calendar";
+import Modal from "@/components/ui/Modal";
 import { CreateOrderApiRequestSchema } from "@/lib/schemas/order";
 import { getCurrentUser, type CurrentUser } from "@/app/actions/session";
 import { loadDaysOff } from "@/app/actions/daysOff";
@@ -22,6 +26,10 @@ import {
   type CakeOrderDraft,
 } from "@/services/CakeOrderDraft";
 import { createOrderWithOptions, getPickupAvailability } from "./actions";
+
+type OrderResultModalState =
+  | { status: "success"; message: string; orderId?: string | number }
+  | { status: "error"; message: string };
 
 const dateFormatter = new Intl.DateTimeFormat("ru-RU", {
   day: "numeric",
@@ -48,12 +56,14 @@ function OrderContent() {
   const [isUserLoaded, setIsUserLoaded] = useState(false);
   const [pickupDate, setPickupDate] = useState("");
   const [showCalendar, setShowCalendar] = useState(false);
-  const [submitError, setSubmitError] = useState("");
-  const [successMessage, setSuccessMessage] = useState("");
+  const [orderResult, setOrderResult] = useState<OrderResultModalState | null>(
+    null,
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [occupancyByDate, setOccupancyByDate] = useState<Record<string, number>>(
     {},
   );
+  const [availabilityLoaded, setAvailabilityLoaded] = useState(false);
   const [availabilityError, setAvailabilityError] = useState("");
   const [availabilityReloadKey, setAvailabilityReloadKey] = useState(0);
   const [daysOff, setDaysOff] = useState<string[]>([]);
@@ -123,11 +133,13 @@ function OrderContent() {
         if (!isCurrent) return;
         setAvailabilityError("");
         setOccupancyByDate(occupancy);
+        setAvailabilityLoaded(true);
       })
       .catch((error: unknown) => {
         console.error("Не удалось загрузить доступность дат.", error);
         if (isCurrent) {
           setOccupancyByDate({});
+          setAvailabilityLoaded(false);
           setAvailabilityError(
             error instanceof Error
               ? error.message
@@ -162,11 +174,16 @@ function OrderContent() {
 
   const formattedPickupDate = formatDisplayDate(pickupDate);
 
+  function closeResultModal() {
+    const shouldOpenOrders = orderResult?.status === "success";
+    setOrderResult(null);
+    if (shouldOpenOrders) router.push("/order");
+  }
+
   async function handleSubmit() {
     if (!cake) return;
 
-    setSubmitError("");
-    setSuccessMessage("");
+    setOrderResult(null);
 
     // Бэкенд определяет покупателя по сессии, а начинку и декор — по ID.
     const parsed = CreateOrderApiRequestSchema.safeParse({
@@ -178,9 +195,11 @@ function OrderContent() {
     });
 
     if (!parsed.success) {
-      setSubmitError(
-        parsed.error.issues[0]?.message ?? "Проверьте данные заказа.",
-      );
+      setOrderResult({
+        status: "error",
+        message:
+          parsed.error.issues[0]?.message ?? "Проверьте данные заказа.",
+      });
       return;
     }
 
@@ -192,17 +211,20 @@ function OrderContent() {
       if (result.success) {
         // Заказ создан — черновик больше не нужен, прямой заход будет закрыт.
         clearCakeOrderDraft();
-        setSuccessMessage(
-          result.order?.id
-            ? `${result.message} Номер заказа: ${result.order.id}`
-            : result.message,
-        );
+        setOrderResult({
+          status: "success",
+          message: result.message,
+          orderId: result.order?.id,
+        });
       } else {
-        setSubmitError(result.message);
+        setOrderResult({ status: "error", message: result.message });
       }
     } catch (error) {
       console.error("Не удалось отправить заказ.", error);
-      setSubmitError("Не удалось отправить заказ. Попробуйте ещё раз.");
+      setOrderResult({
+        status: "error",
+        message: "Не удалось отправить заказ. Попробуйте ещё раз.",
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -353,6 +375,12 @@ function OrderContent() {
                 <CalendarDays aria-hidden="true" className="text-accent" size={18} />
               </button>
 
+              {!availabilityLoaded && !availabilityError && (
+                <p className="mt-2 text-xs text-second" role="status">
+                  Проверяем занятость дат…
+                </p>
+              )}
+
               {availabilityError && (
                 <div
                   className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5"
@@ -363,7 +391,11 @@ function OrderContent() {
                   </p>
                   <button
                     type="button"
-                    onClick={() => setAvailabilityReloadKey((key) => key + 1)}
+                    onClick={() => {
+                      setAvailabilityLoaded(false);
+                      setAvailabilityError("");
+                      setAvailabilityReloadKey((key) => key + 1);
+                    }}
                     className="mt-2 min-h-9 rounded-lg border border-red-300 bg-white px-3 text-xs font-bold text-red-700 transition-colors hover:bg-red-100"
                   >
                     Повторить
@@ -446,20 +478,13 @@ function OrderContent() {
                   {draftError}
                 </p>
               )}
-              {submitError && (
-                <p className="mt-3 text-sm font-medium text-red-700" role="alert">
-                  {submitError}
-                </p>
-              )}
-              {successMessage && (
-                <p className="mt-3 text-sm font-medium text-green-700" role="status">
-                  {successMessage}
-                </p>
-              )}
-
               <button
                 type="button"
-                disabled={isSubmitting || (isUserLoaded && !user)}
+                disabled={
+                  isSubmitting ||
+                  !availabilityLoaded ||
+                  (isUserLoaded && !user)
+                }
                 onClick={handleSubmit}
                 className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-bold text-white transition-colors hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
               >
@@ -492,9 +517,86 @@ function OrderContent() {
           onSelect={setPickupDate}
           selectedDate={pickupDate || undefined}
           occupancyByDate={occupancyByDate}
+          availabilityLoaded={availabilityLoaded}
+          availabilityError={Boolean(availabilityError)}
           daysOff={daysOff}
         />
       )}
+
+      <Modal
+        open={orderResult !== null}
+        onClose={closeResultModal}
+        labelledBy="order-result-title"
+        describedBy="order-result-description"
+        className="w-full max-w-md rounded-3xl border border-brand-border bg-brand-surface p-6 shadow-2xl sm:p-8"
+      >
+        {orderResult && (
+          <>
+            <div className="flex items-start justify-between gap-4">
+              <div
+                className={`grid size-12 place-items-center rounded-2xl ${
+                  orderResult.status === "success"
+                    ? "bg-emerald-100 text-emerald-700"
+                    : "bg-rose-100 text-rose-700"
+                }`}
+              >
+                {orderResult.status === "success" ? (
+                  <CircleCheck aria-hidden="true" size={24} />
+                ) : (
+                  <CircleAlert aria-hidden="true" size={24} />
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={closeResultModal}
+                className="grid size-10 place-items-center rounded-full text-brand-muted transition-colors hover:bg-brand-soft"
+                aria-label="Закрыть окно"
+              >
+                <X aria-hidden="true" size={20} />
+              </button>
+            </div>
+
+            <h2
+              id="order-result-title"
+              className="mt-5 text-2xl font-extrabold leading-tight text-brand-ink"
+            >
+              {orderResult.status === "success"
+                ? "Заказ оформлен!"
+                : "Не удалось оформить заказ"}
+            </h2>
+            <p
+              id="order-result-description"
+              className="mt-3 text-sm leading-6 text-brand-subtle"
+            >
+              {orderResult.message}
+            </p>
+
+            {orderResult.status === "success" && orderResult.orderId && (
+              <p className="mt-3 rounded-xl bg-card px-4 py-3 text-sm font-bold text-brand-ink">
+                Номер заказа: {orderResult.orderId}
+              </p>
+            )}
+
+            <button
+              type="button"
+              data-autofocus
+              onClick={() => {
+                if (orderResult.status === "success") {
+                  setOrderResult(null);
+                  router.push("/order");
+                } else {
+                  setOrderResult(null);
+                }
+              }}
+              className="mt-6 min-h-12 w-full rounded-xl bg-accent px-4 text-sm font-extrabold text-white transition-colors hover:brightness-95"
+            >
+              {orderResult.status === "success"
+                ? "Перейти к моим заказам"
+                : "Вернуться к оформлению"}
+            </button>
+          </>
+        )}
+      </Modal>
     </main>
   );
 }

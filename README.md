@@ -58,6 +58,10 @@ npm run dev
 
 Для self-hosted deployment можно использовать Nginx вместо Vercel Route Handler. Инструкции для обоих вариантов и локального WSL-прокси — в [`deploy/nginx/README.md`](deploy/nginx/README.md).
 
+### Занятость дат заказа
+
+Календарь на сервере получает группировку заказов через `/api/admin/orders?group_by=date`. Для этого задайте `BACKEND_ADMIN_ACCESS_TOKEN` как server-only переменную окружения: значение access token администратора без префикса `access_token=`. Локально добавьте её в `.env.local`, в deployment задайте через секреты окружения. Не используйте префикс `NEXT_PUBLIC_` и не коммитьте токен. Фронтенд сводит ответ к количеству активных заказов по датам и не передаёт детали заказов в браузер.
+
 ### Cloudinary для фото в админ-панели
 1. Создайте в Cloudinary **unsigned upload preset** и ограничьте в нём допустимые типы файлов и размер загрузки.
 2. Добавьте в `.env.local`:

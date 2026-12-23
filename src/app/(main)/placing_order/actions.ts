@@ -2,16 +2,19 @@
 
 import type { z } from "zod";
 
+import { countActiveOrdersByDate } from "@/domain/orders";
 import {
   AuthError,
   ForbiddenError,
   getBackendContext,
+  requireUser,
 } from "@/lib/backendAuth";
+import { getBackendUrl } from "@/lib/backendUrl";
 import {
   CreateOrderApiRequestSchema,
   CreateOrderRequestSchema,
   CreateOrderResponseSchema,
-  OrderAvailabilitySchema,
+  GroupedAdminOrdersApiResponseSchema,
   type CreateOrderApiRequest,
   type CreateOrderRequest,
 } from "@/lib/schemas/order";
@@ -106,46 +109,45 @@ export async function createOrderWithOptions(
 }
 
 export async function getPickupAvailability(): Promise<Record<string, number>> {
-  // Путь настраивается переменной окружения; по умолчанию публичный API доступности.
-  const configuredPath = process.env.BACKEND_AVAILABILITY_PATH;
-  const path =
-    configuredPath?.startsWith("/") && !configuredPath.startsWith("//")
-      ? configuredPath
-      : "/api/orders/availability";
+  await requireUser();
+
+  const adminAccessToken = process.env.BACKEND_ADMIN_ACCESS_TOKEN?.trim();
+  if (!adminAccessToken) {
+    throw new Error(
+      "Не настроен серверный токен для загрузки занятости дат.",
+    );
+  }
 
   try {
-    const { backendUrl, headers } = await getBackendContext();
-
-    const response = await fetch(`${backendUrl}${path}`, {
-      headers,
-      cache: "no-store",
-    });
-
-    if (response.status === 401 || response.status === 403) {
-      // Гость всё равно не сможет отправить заказ — показываем пустую занятость.
-      return {};
-    }
-
-    if (response.status === 404 || response.status === 405) {
-      // В текущей версии бэкенда публичного эндпоинта занятости нет.
-      // Выходные дни приходят отдельно, поэтому календарь остаётся рабочим.
-      return {};
-    }
+    const response = await fetch(
+      `${getBackendUrl()}/api/admin/orders?group_by=date`,
+      {
+        headers: {
+          Accept: "application/json",
+          Cookie: `access_token=${adminAccessToken}`,
+        },
+        cache: "no-store",
+      },
+    );
 
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
+      throw new Error(
+        `Не удалось загрузить занятость дат (HTTP ${response.status}).`,
+      );
     }
 
-    const parsed = OrderAvailabilitySchema.safeParse(await response.json());
+    const parsed = GroupedAdminOrdersApiResponseSchema.safeParse(
+      await response.json(),
+    );
     if (!parsed.success) {
-      throw new Error("Неверный формат ответа доступности дат.");
+      throw new Error("Бэкенд вернул календарь заказов в неверном формате.");
     }
 
-    return parsed.data;
+    return countActiveOrdersByDate(parsed.data.grouped_orders);
   } catch (error) {
     console.error("Не удалось загрузить доступность дат.", error);
-    throw new Error(
-      "Не удалось загрузить доступные даты самовывоза. Попробуйте ещё раз.",
-    );
+    throw error instanceof Error
+      ? error
+      : new Error("Не удалось загрузить доступные даты самовывоза.");
   }
 }
