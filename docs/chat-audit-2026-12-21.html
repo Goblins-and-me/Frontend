@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Аудит чата Sweet Story Frontend</title>
+<style>
+  @page {
+    size: A4;
+    margin: 20mm 16mm 18mm 16mm;
+    @top-right {
+      content: "Аудит чата · Sweet Story Frontend";
+      font-family: "DejaVu Sans", sans-serif;
+      font-size: 8pt;
+      color: #8a7a70;
+    }
+    @bottom-right {
+      content: counter(page) " / " counter(pages);
+      font-family: "DejaVu Sans", sans-serif;
+      font-size: 8pt;
+      color: #8a7a70;
+    }
+    @bottom-left {
+      content: "21.12.2026";
+      font-family: "DejaVu Sans", sans-serif;
+      font-size: 8pt;
+      color: #8a7a70;
+    }
+  }
+  @page cover {
+    margin: 0;
+    @top-right { content: none; }
+    @bottom-right { content: none; }
+    @bottom-left { content: none; }
+  }
+  * { box-sizing: border-box; }
+  html { hyphens: manual; }
+  body {
+    margin: 0;
+    font-family: "DejaVu Sans", sans-serif;
+    font-size: 9.6pt;
+    line-height: 1.55;
+    color: #2f2622;
+  }
+  h1, h2, h3, h4 { color: #382a25; line-height: 1.25; }
+  h1 { font-size: 22pt; margin: 0 0 4mm; }
+  h2 {
+    font-size: 15pt;
+    margin: 9mm 0 3mm;
+    padding-bottom: 1.5mm;
+    border-bottom: 2px solid #ad4350;
+    break-after: avoid;
+  }
+  h3 { font-size: 11.5pt; margin: 6mm 0 2mm; break-after: avoid; }
+  h4 { font-size: 10pt; margin: 4mm 0 1.5mm; break-after: avoid; }
+  p { margin: 0 0 2.2mm; }
+  ul, ol { margin: 0 0 2.5mm; padding-left: 8mm; }
+  li { margin-bottom: 1mm; }
+  code, pre {
+    font-family: "DejaVu Sans Mono", monospace;
+    font-size: 8.2pt;
+  }
+  code {
+    background: #f6eee9;
+    border-radius: 1mm;
+    padding: 0.3mm 1mm;
+    color: #7a2f39;
+  }
+  pre {
+    background: #2f2622;
+    color: #f8f1ec;
+    padding: 3.5mm 4mm;
+    border-radius: 2mm;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    margin: 2mm 0 3mm;
+  }
+  pre code { background: none; color: inherit; padding: 0; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 2.5mm 0 4mm;
+    font-size: 8.6pt;
+  }
+  th, td {
+    border: 0.3mm solid #e6d8cf;
+    padding: 1.8mm 2.2mm;
+    vertical-align: top;
+    text-align: left;
+  }
+  th {
+    background: #f6eee9;
+    color: #382a25;
+    font-weight: bold;
+  }
+  tr { break-inside: avoid; }
+  thead { display: table-header-group; }
+  .cover {
+    page: cover;
+    height: 297mm;
+    padding: 34mm 24mm 24mm;
+    background: #fffdfa;
+    border-top: 18mm solid #ad4350;
+    break-after: page;
+  }
+  .cover .kicker {
+    font-size: 10pt;
+    letter-spacing: 2.5pt;
+    text-transform: uppercase;
+    color: #ad4350;
+    font-weight: bold;
+    margin-bottom: 8mm;
+  }
+  .cover h1 { font-size: 34pt; margin-bottom: 6mm; }
+  .cover .subtitle {
+    font-size: 13pt;
+    color: #705e55;
+    max-width: 140mm;
+    margin-bottom: 20mm;
+  }
+  .cover .meta {
+    font-size: 9pt;
+    color: #55453d;
+    border-top: 0.4mm solid #e6d8cf;
+    padding-top: 6mm;
+    width: 150mm;
+  }
+  .cover .meta td { border: none; padding: 1.2mm 0; }
+  .cover .meta td:first-child { color: #8a7a70; width: 38mm; }
+  .cover .stamp {
+    margin-top: 22mm;
+    display: inline-block;
+    border: 0.5mm solid #ad4350;
+    color: #ad4350;
+    border-radius: 2mm;
+    padding: 2.5mm 5mm;
+    font-size: 9pt;
+    font-weight: bold;
+    letter-spacing: 1pt;
+  }
+  .note, .warn, .ok, .info {
+    border-left: 1.4mm solid;
+    padding: 2.8mm 4mm;
+    margin: 3mm 0;
+    border-radius: 0 1.5mm 1.5mm 0;
+    break-inside: avoid;
+  }
+  .note { background: #fdf6ea; border-color: #d09a34; }
+  .warn { background: #fdeff0; border-color: #ad4350; }
+  .ok { background: #eef8f1; border-color: #3f8f5c; }
+  .info { background: #eef3fa; border-color: #4a6fa5; }
+  .note p:last-child, .warn p:last-child, .ok p:last-child, .info p:last-child { margin-bottom: 0; }
+  .badge {
+    display: inline-block;
+    padding: 0.5mm 2mm;
+    border-radius: 3mm;
+    font-size: 7.8pt;
+    font-weight: bold;
+    white-space: nowrap;
+  }
+  .p0 { background: #7a1020; color: #fff; }
+  .p1 { background: #ad4350; color: #fff; }
+  .p2 { background: #e7b9a8; color: #4a1f24; }
+  .p3 { background: #ece4df; color: #55453d; }
+  .yes { color: #2f6b45; font-weight: bold; }
+  .no { color: #9b2c35; font-weight: bold; }
+  .muted { color: #75645b; }
+  .small { font-size: 8.4pt; }
+  .registry td:first-child, .registry th:first-child { white-space: nowrap; width: 12mm; }
+  .toc { margin: 2mm 0 6mm; list-style: none; padding-left: 0; }
+  .toc li { margin-bottom: 1.3mm; }
+  .toc .num { display: inline-block; width: 7mm; color: #ad4350; font-weight: bold; }
+  .finding {
+    border: 0.3mm solid #e6d8cf;
+    border-radius: 2mm;
+    padding: 3.2mm 4mm;
+    margin: 3.5mm 0;
+    break-inside: avoid;
+  }
+  .finding h3 { margin: 0 0 1.5mm; font-size: 10.8pt; }
+  .finding .meta {
+    font-size: 8.2pt;
+    color: #75645b;
+    margin-bottom: 2mm;
+  }
+  .finding .label { font-weight: bold; color: #382a25; }
+  .finding p:last-child { margin-bottom: 0; }
+  .kpi {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 2mm 0;
+    margin: 4mm 0;
+  }
+  .kpi td {
+    width: 25%;
+    border: 0.3mm solid #e6d8cf;
+    border-radius: 2mm;
+    background: #fffdfa;
+    text-align: center;
+    padding: 3mm 2mm;
+  }
+  .kpi .value { display: block; font-size: 18pt; font-weight: bold; color: #ad4350; line-height: 1.1; }
+  .kpi .label { display: block; font-size: 7.8pt; color: #75645b; margin-top: 1mm; }
+  .page-break { break-before: page; }
+  .avoid { break-inside: avoid; }
+  a { color: #ad4350; text-decoration: none; }
+
+  /* Chromium не поддерживает margin-boxes и именованные страницы:
+     подгоняем обложку под обычную печатную область A4. */
+  @media print {
+    .cover {
+      height: 248mm;
+      padding: 24mm 10mm 12mm;
+      border-top: 14mm solid #ad4350;
+    }
+    .cover h1 { font-size: 30pt; }
+    .cover .subtitle { margin-bottom: 16mm; }
+    .cover .stamp { margin-top: 16mm; }
+    a { color: inherit; }
+  }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div class="kicker">Frontend · Technical Audit</div>
+  <h1>Чат Sweet Story</h1>
+  <p class="subtitle">Как чат работает сейчас, где слабые места и что исправлять в первую очередь</p>
+
+  <table class="meta">
+    <tr><td>Проект</td><td>Sweet Story Frontend (Next.js)</td></tr>
+    <tr><td>Репозиторий</td><td>/mnt/d/GitHub/Goblins/Frontend</td></tr>
+    <tr><td>Ревизия</td><td>8a4dca6 «fix: chat»</td></tr>
+    <tr><td>Дата аудита</td><td>21 декабря 2026</td></tr>
+    <tr><td>Область</td><td>Клиентский и админский чат, STOMP/WebSocket, REST-история, схема данных</td></tr>
+    <tr><td>Метод</td><td>Статический анализ кода, TypeScript-компиляция, ESLint; бэкенд в репозиторий не входит</td></tr>
+  </table>
+
+  <div class="stamp">Статус: работает, требует доработки</div>
+</section>
+
+<h2>Содержание</h2>
+<ol class="toc">
+  <li><span class="num">1</span>Резюме для заказчика</li>
+  <li><span class="num">2</span>Что уже работает хорошо</li>
+  <li><span class="num">3</span>Архитектура и поток данных</li>
+  <li><span class="num">4</span>Чат покупателя: пошагово</li>
+  <li><span class="num">5</span>Чат администратора: пошагово</li>
+  <li><span class="num">6</span>WebSocket-шлюз <code>/api/ws</code></li>
+  <li><span class="num">7</span>Контракт данных и валидация</li>
+  <li><span class="num">8</span>Аутентификация и безопасность</li>
+  <li><span class="num">9</span>Реестр проблем</li>
+  <li><span class="num">10</span>Подробный разбор приоритетных проблем</li>
+  <li><span class="num">11</span>Рекомендуемый план исправлений</li>
+  <li><span class="num">12</span>Чек-лист проверки после исправлений</li>
+  <li><span class="num">13</span>Ограничения аудита</li>
+</ol>
+
+<h2>1. Резюме для заказчика</h2>
+
+<p>Чат реализован полностью на стороне фронтенда: есть интерфейс покупателя (<code>/messages</code>), интерфейс администратора (<code>/admin/chats</code>), обмен сообщениями по STOMP поверх WebSocket, загрузка истории через REST, валидация входящих данных через Zod и same-origin WebSocket-шлюз для продакшена на Vercel.</p>
+
+<table class="kpi">
+  <tr>
+    <td><span class="value">0</span><span class="label">критичных дефектов (P0)</span></td>
+    <td><span class="value">5</span><span class="label">проблем P1</span></td>
+    <td><span class="value">9</span><span class="label">проблем P2</span></td>
+    <td><span class="value">6</span><span class="label">мелких P3</span></td>
+  </tr>
+</table>
+
+<div class="ok">
+  <p><strong>Сборка и типы чистые.</strong> <code>npx tsc --noEmit</code> завершился без ошибок. ESLint по всем файлам чата, WebSocket-маршруту и сервису чата не выдал замечаний. Это значит, что текущий код соответствует типам и правилам проекта; проблемы ниже — про надёжность и поведение, а не про синтаксис.</p>
+</div>
+
+<div class="warn">
+  <p><strong>Главный риск:</strong> при обрыве WebSocket сообщения за время обрыва не подгружаются заново. Клиент переподключается, но история не перезапрашивается. На Vercel соединение может закрываться по лимиту времени функции, поэтому это не редкий сценарий, а штатный. Пользователь может не увидеть сообщение, отправленное кондитером, пока не перезагрузит страницу.</p>
+</div>
+
+<p><strong>Короткий вывод:</strong> чат можно показывать и использовать, но перед продакшеном стоит закрыть пять приоритетных пунктов — ресинхронизацию после реконнекта, подтверждение отправки, семантику непрочитанных в админке, пагинацию и жёсткость WS-контракта. Остальное — гигиена, UX и тесты.</p>
+
+<h2>2. Что уже работает хорошо</h2>
+
+<ul>
+  <li><strong>Валидация на границе.</strong> Ответы бэкенда и входящие WS-сообщения проходят через Zod-схемы (<code>src/lib/schemas/chat.ts</code>), а не приводятся к типам вслепую.</li>
+  <li><strong>Слияние без дублей.</strong> <code>mergeChatMessages</code> дедуплицирует сообщения по <code>id</code> и сортирует по времени; <code>sortChatRooms</code> сортирует диалоги по последнему сообщению.</li>
+  <li><strong>Защита от гонок при загрузке.</strong> Эффекты используют флаг <code>isCurrent</code>, поэтому ответ старого запроса не перезаписывает выбранный диалог.</li>
+  <li><strong>Понятные состояния UI.</strong> Есть загрузка, пустое состояние, ошибка с кнопкой «Повторить», баннер ошибки соединения.</li>
+  <li><strong>Доступность.</strong> У списка сообщений <code>role="log"</code>, <code>aria-live="polite"</code>, у кнопок есть <code>aria-label</code>, у полей — подписи.</li>
+  <li><strong>Без XSS.</strong> Сообщения выводятся как текст React-ом, без <code>dangerouslySetInnerHTML</code>, поэтому HTML из сообщения не исполняется.</li>
+  <li><strong>Токены не видны браузеру.</strong> <code>access_token</code> хранится в httpOnly-cookie, а WebSocket-шлюз передаёт cookie на бэкенд сам.</li>
+  <li><strong>Шлюз проверяет origin и размер кадра.</strong> Same-origin проверка, лимит 256 КБ, таймаут рукопожатия 60 секунд, двусторонний мост с закрытием обеих сторон.</li>
+  <li><strong>Развёртывание описано.</strong> README и <code>deploy/nginx/README.md</code> покрывают Vercel, self-hosted Nginx и локальный WSL-прокси.</li>
+</ul>
+
+<h2>3. Архитектура и поток данных</h2>
+
+<pre>Браузер (Next.js client)
+├─ /messages ─────────────── чат покупателя
+├─ /admin/chats ──────────── чат администратора
+│
+├─ STOMP over WebSocket ──► /api/ws (Next.js Route Handler, Vercel)
+│                             │  origin + cookie access_token
+│                             ▼
+│                          Spring /ws (STOMP broker)
+│
+└─ Server Actions ────────► Spring REST API
+   ├─ GET /api/chat/messages
+   ├─ GET /api/admin/chats
+   └─ GET /api/admin/chats/{id}/messages
+
+STOMP-каналы:
+   подписка покупателя   /user/queue/messages
+   подписка админа       /topic/admin.chats
+   отправка покупателя   /app/chat.send
+   ответ админа          /app/admin.chat.reply
+</pre>
+
+<table>
+  <thead><tr><th>Файл</th><th>Роль</th></tr></thead>
+  <tbody>
+    <tr><td><code>src/app/(main)/messages/page.tsx</code></td><td>Серверная страница покупателя: проверка сессии, редирект на логин.</td></tr>
+    <tr><td><code>src/app/(main)/messages/actions.ts</code></td><td>Server Action <code>loadMyChatMessages</code>.</td></tr>
+    <tr><td><code>src/app/(admin)/admin/chats/page.tsx</code></td><td>Серверная страница админа: проверка сессии.</td></tr>
+    <tr><td><code>src/app/(admin)/admin/chats/actions.ts</code></td><td>Server Actions <code>loadAdminChatRooms</code>, <code>loadAdminChatMessages</code>.</td></tr>
+    <tr><td><code>src/services/ChatService.ts</code></td><td>REST-запросы к Spring, парсинг и валидация ответов.</td></tr>
+    <tr><td><code>src/components/chat/MessagesClient.tsx</code></td><td>Клиентский чат покупателя: история, WS, отправка.</td></tr>
+    <tr><td><code>src/components/chat/AdminChatsClient.tsx</code></td><td>Клиентский чат админа: список диалогов, история, WS, ответы.</td></tr>
+    <tr><td><code>src/components/chat/useChatSocket.ts</code></td><td>STOMP-клиент: URL, реконнект, подписка, publish.</td></tr>
+    <tr><td><code>src/components/chat/ChatComposer.tsx</code></td><td>Поле ввода, лимит 2000 символов, Enter/Shift+Enter.</td></tr>
+    <tr><td><code>src/components/chat/ChatMessageList.tsx</code></td><td>Список сообщений, разделители дат, автоскролл.</td></tr>
+    <tr><td><code>src/lib/chat.ts</code></td><td>Слияние, дедупликация, сортировка.</td></tr>
+    <tr><td><code>src/lib/schemas/chat.ts</code></td><td>Zod-схемы REST и WS-сообщений, комнат.</td></tr>
+    <tr><td><code>src/types/chat.ts</code></td><td>Доменные типы <code>ChatMessage</code>, <code>ChatRoom</code>.</td></tr>
+    <tr><td><code>src/app/api/ws/route.ts</code></td><td>WebSocket-шлюз Vercel: origin, cookie, мост к Spring.</td></tr>
+    <tr><td><code>src/proxy.ts</code></td><td>Защита <code>/messages</code>, <code>/admin/*</code> на уровне маршрута.</td></tr>
+  </tbody>
+</table>
+
+<h2>4. Чат покупателя: пошагово</h2>
+
+<ol>
+  <li><strong>Доступ.</strong> Серверная страница <code>/messages</code> вызывает <code>auth()</code>. Если сессии нет — редирект на <code>/login?callbackUrl=/messages</code>. Дополнительно <code>src/proxy.ts</code> защищает маршрут на уровне запроса.</li>
+  <li><strong>Отрисовка.</strong> <code>MessagesClient</code> получает <code>currentUserId</code> и <code>currentUserName</code> из сессии.</li>
+  <li><strong>Подключение.</strong> <code>useChatSocket</code> определяет адрес: <code>NEXT_PUBLIC_WS_URL</code>, если задан, иначе <code>ws(s)://&lt;текущий-домен&gt;/api/ws</code>. Создаётся STOMP-клиент с <code>reconnectDelay: 5000</code> и heartbeat 10/10 секунд.</li>
+  <li><strong>Подписка.</strong> После <code>onConnect</code> клиент подписывается на <code>/user/queue/messages</code>.</li>
+  <li><strong>История.</strong> Параллельно вызывается Server Action <code>loadMyChatMessages</code> → <code>fetchMyChatMessages</code> → <code>GET {BACKEND_URL}/api/chat/messages</code> с <code>Authorization: Bearer access_token</code>, cookie и <code>cache: "no-store"</code>.</li>
+  <li><strong>Валидация.</strong> Ответ проверяется схемой <code>ChatMessagesApiSchema</code> (<code>{ messages: [...] }</code>). При неверном формате показывается ошибка, а не «тихо» пустой чат.</li>
+  <li><strong>Слияние.</strong> История объединяется с уже пришедшими WS-сообщениями через <code>mergeChatMessages</code>: Map по <code>id</code>, сортировка по <code>createdAt</code>.</li>
+  <li><strong>Приём.</strong> Каждый WS-кадр парсится как JSON и проверяется <code>ChatMessageApiSchema</code>; при ошибке пишется <code>console.error</code>, пользователю ничего не показывается.</li>
+  <li><strong>Отправка.</strong> <code>ChatComposer</code> обрезает пробелы, проверяет непустоту и лимит 2000 символов, затем <code>publish("/app/chat.send", { content })</code>. Если STOMP-клиент не подключён, <code>publish</code> возвращает <code>false</code>, и композер показывает «Сообщение не отправлено: нет соединения с чатом».</li>
+  <li><strong>Отображение.</strong> <code>ChatMessageList</code> группирует по дням, показывает имя отправителя для чужих сообщений, время, выделяет свои сообщения справа. Автоскролл срабатывает, только если пользователь близко к низу (менее 160 px).</li>
+</ol>
+
+<div class="info">
+  <p><strong>Особенность:</strong> у покупателя один диалог с кондитером. Комната не выбирается и <code>roomId</code> при отправке не передаётся — бэкенд определяет её по пользователю из токена.</p>
+</div>
+
+<h2>5. Чат администратора: пошагово</h2>
+
+<ol>
+  <li><strong>Доступ.</strong> <code>/admin/chats</code> проверяет сессию на сервере. <code>src/proxy.ts</code> дополнительно требует <code>is_admin</code>, иначе редирект на <code>/</code>. Server Actions чата в свою очередь вызывают <code>getBackendContext({ role: "admin" })</code> и требуют роль ещё раз.</li>
+  <li><strong>Список диалогов.</strong> <code>loadAdminChatRooms</code> → <code>GET /api/admin/chats</code> → схема <code>ChatRoomsApiSchema</code> (<code>{ rooms: [...] }</code>) → сортировка по <code>lastMessageAt</code> по убыванию.</li>
+  <li><strong>Автовыбор.</strong> Если ничего не выбрано, выбирается первый диалог; если выбранный диалог исчез, тоже первый.</li>
+  <li><strong>История.</strong> <code>loadAdminChatMessages(roomId)</code> → <code>GET /api/admin/chats/{id}/messages</code>. Перед запросом список сообщений очищается, поэтому при переключении не видно чужих сообщений.</li>
+  <li><strong>Подписка.</strong> STOMP-подписка на <code>/topic/admin.chats</code> — общий канал админских событий.</li>
+  <li><strong>Обработка входящего.</strong> После валидации: если комната неизвестна — добавляется в <code>knownRoomIdsRef</code> и запускается перезагрузка списка; у комнаты обновляются <code>lastMessage</code>, <code>lastMessageAt</code>, <code>unreadByAdmin</code> (ноль, если диалог открыт, иначе +1 для сообщений покупателя); если диалог открыт, сообщение добавляется в ленту.</li>
+  <li><strong>Прочитанность.</strong> При клике по диалогу <code>selectRoom</code> локально обнуляет бейдж <code>unreadByAdmin</code>.</li>
+  <li><strong>Ответ.</strong> <code>publish("/app/admin.chat.reply", { roomId, content })</code>. Без выбранной комнаты отправка не выполняется.</li>
+  <li><strong>Поиск.</strong> Фильтр по имени, email и тексту последнего сообщения на клиенте, без запроса к бэкенду.</li>
+</ol>
+
+<h2>6. WebSocket-шлюз <code>/api/ws</code></h2>
+
+<p>В продакшене на Vercel браузер подключается к тому же домену, что и сайт: <code>wss://&lt;домен&gt;/api/ws</code>. Маршрут <code>src/app/api/ws/route.ts</code> работает в <code>nodejs</code> runtime и выполняет роль прокси между браузером и Spring.</p>
+
+<table>
+  <thead><tr><th>Шаг</th><th>Что происходит</th><th>Код</th></tr></thead>
+  <tbody>
+    <tr><td>1. Origin</td><td>Заголовок <code>Origin</code> обязателен и должен совпадать с origin запроса, иначе <code>403</code>.</td><td><code>route.ts:131-136</code></td></tr>
+    <tr><td>2. Аутентификация</td><td>Проверяется наличие cookie <code>access_token</code> непустого значения, иначе <code>401</code>. Сам токен здесь не проверяется.</td><td><code>route.ts:138-141</code></td></tr>
+    <tr><td>3. Upstream</td><td>Из <code>BACKEND_URL</code> строится <code>ws(s)://.../ws</code>, пробрасываются query-параметры, cookie и origin.</td><td><code>route.ts:16-32, 143-146</code></td></tr>
+    <tr><td>4. Рукопожатие</td><td>Ожидание <code>open</code> до 60 секунд. При отказе бэкенда возвращается его HTTP-статус (через <code>UpstreamHandshakeError</code>), иначе <code>502</code>.</td><td><code>route.ts:44-78, 148-157</code></td></tr>
+    <tr><td>5. Upgrade</td><td><code>upgradeWebSocket</code> из <code>@vercel/functions</code>, лимит кадра 256 КБ.</td><td><code>route.ts:159-162</code></td></tr>
+    <tr><td>6. Мост</td><td>Двусторонняя пересылка кадров, закрытие второй стороны при закрытии первой, обработка ошибок.</td><td><code>route.ts:80-128</code></td></tr>
+  </tbody>
+</table>
+
+<div class="note">
+  <p>Альтернатива для self-hosted: Nginx проксирует <code>/ws</code> напрямую в Spring, а <code>NEXT_PUBLIC_WS_URL</code> указывает на этот адрес. Инструкция лежит в <code>deploy/nginx/README.md</code>. В этом варианте шлюз <code>/api/ws</code> не используется.</p>
+</div>
+
+<h2>7. Контракт данных и валидация</h2>
+
+<h3>7.1 Модели</h3>
+<table>
+  <thead><tr><th>Тип</th><th>Поля</th></tr></thead>
+  <tbody>
+    <tr><td><code>ChatMessage</code></td><td><code>id: number</code>, <code>roomId: number</code>, <code>senderId: number</code>, <code>senderName: string</code>, <code>isAdmin: boolean</code>, <code>content: string</code>, <code>createdAt: string</code></td></tr>
+    <tr><td><code>ChatRoom</code></td><td><code>id</code>, <code>customerId</code>, <code>customerName</code>, <code>customerEmail</code>, <code>lastMessage: string | null</code>, <code>lastMessageAt: string | null</code>, <code>unreadByAdmin: number</code></td></tr>
+  </tbody>
+</table>
+
+<h3>7.2 Приведение типов в Zod</h3>
+<ul>
+  <li><code>apiId</code> принимает число или непустую строку, приводит к числу и требует целое неотрицательное.</li>
+  <li><code>apiBoolean</code> принимает <code>true/false</code>, строки <code>"true"/"false"</code> и <code>1/0</code>.</li>
+  <li><code>senderName</code>, <code>customerName</code>, <code>customerEmail</code> допускают <code>null</code>/<code>undefined</code> и заменяются значениями по умолчанию.</li>
+  <li><code>lastMessage</code> и <code>lastMessageAt</code> нормализуются в <code>null</code>.</li>
+</ul>
+
+<h3>7.3 Форматы</h3>
+<ul>
+  <li><strong>REST:</strong> <code>{ messages: ChatMessage[] }</code> и <code>{ rooms: ChatRoom[] }</code>.</li>
+  <li><strong>WebSocket:</strong> один <code>ChatMessage</code> без конверта, сериализованный в JSON.</li>
+  <li><strong>Отправка покупателя:</strong> <code>{ content }</code> в <code>/app/chat.send</code>.</li>
+  <li><strong>Ответ админа:</strong> <code>{ roomId, content }</code> в <code>/app/admin.chat.reply</code>.</li>
+</ul>
+
+<div class="warn">
+  <p><strong>Важно:</strong> REST-схема и WS-схема сообщения сейчас одна и та же. Для WS это означает обязательное поле <code>roomId</code>. Если бэкенд пришлёт в <code>/user/queue/messages</code> сообщение без <code>roomId</code> (или в другом конверте), оно будет отброшено с записью только в консоль. Контракт с бэкендом нужно зафиксировать тестом.</p>
+</div>
+
+<h2>8. Аутентификация и безопасность</h2>
+
+<table>
+  <thead><tr><th>Аспект</th><th>Как сделано</th><th>Оценка</th></tr></thead>
+  <tbody>
+    <tr><td>Сессия фронтенда</td><td>NextAuth v5, JWT-стратегия, <code>trustHost: true</code>.</td><td class="yes">Корректно</td></tr>
+    <tr><td>Токены бэкенда</td><td><code>access_token</code> и <code>refresh_token</code> из ответа Spring пробрасываются в httpOnly-cookie браузера.</td><td class="yes">Корректно</td></tr>
+    <tr><td>Проверка роли</td><td><code>proxy.ts</code> для маршрутов + <code>getBackendContext</code> в каждой Server Action.</td><td class="yes">Двойная защита</td></tr>
+    <tr><td>WebSocket</td><td>Same-origin проверка, наличие cookie, upstream Spring проверяет токен.</td><td class="yes">Разумно</td></tr>
+    <tr><td>Токен в шлюзе</td><td>Шлюз не валидирует подпись токена, только наличие cookie.</td><td class="note" style="border:none;background:none;padding:0">Приемлемо, пока Spring это делает</td></tr>
+    <tr><td>Cookie на upstream</td><td>Пересылается весь заголовок <code>Cookie</code>, включая сессионную cookie NextAuth.</td><td class="no">Избыточно, см. F-07</td></tr>
+    <tr><td>XSS в сообщениях</td><td>Текст выводится React-ом, без вставки HTML.</td><td class="yes">Безопасно</td></tr>
+    <tr><td>CSRF</td><td>Server Actions защищены механизмом Next.js; WS требует same-origin.</td><td class="yes">Корректно</td></tr>
+    <tr><td>CSP</td><td><code>connect-src 'self' ws: wss:</code> разрешает WebSocket на любой хост.</td><td class="note" style="border:none;background:none;padding:0">Избыточно широко, P3</td></tr>
+    <tr><td>Rate limit</td><td>В шлюзе нет ограничений на соединения и сообщения; лимит 256 КБ только на кадр.</td><td class="note" style="border:none;background:none;padding:0">Ответственность бэкенда</td></tr>
+  </tbody>
+</table>
+
+<h2>9. Реестр проблем</h2>
+
+<p>Приоритеты: <span class="badge p0">P0</span> — не работает или небезопасно, <span class="badge p1">P1</span> — высокая вероятность потери данных/сообщений или заметная неправильная работа, <span class="badge p2">P2</span> — качество, надёжность, UX, <span class="badge p3">P3</span> — мелочи.</p>
+
+<table class="registry">
+  <thead><tr><th>ID</th><th>Приоритет</th><th>Проблема</th><th>Влияние</th></tr></thead>
+  <tbody>
+    <tr><td>F-01</td><td><span class="badge p1">P1</span></td><td>Нет ресинхронизации истории после переподключения WebSocket</td><td>Сообщения за время обрыва теряются до перезагрузки</td></tr>
+    <tr><td>F-02</td><td><span class="badge p1">P1</span></td><td>Нет подтверждения доставки/отправки и повторной отправки</td><td>Сообщение может «исчезнуть» без обратной связи</td></tr>
+    <tr><td>F-03</td><td><span class="badge p1">P1</span></td><td>Непрочитанные в админке сбрасываются только локально</td><td>Бейдж может вернуться после перезагрузки или врать</td></tr>
+    <tr><td>F-04</td><td><span class="badge p1">P1</span></td><td>Нет пагинации истории сообщений и списка диалогов</td><td>Рост времени загрузки и памяти на длинных переписках</td></tr>
+    <tr><td>F-05</td><td><span class="badge p1">P1</span></td><td>Жёсткая схема WS-сообщения: <code>roomId</code> обязателен</td><td>Несовпадение контракта → сообщения молча отбрасываются</td></tr>
+    <tr><td>F-06</td><td><span class="badge p2">P2</span></td><td>Опечатка класса <code>warp-break-word</code></td><td>Длинные слова могут вылезать за пузырь сообщения</td></tr>
+    <tr><td>F-07</td><td><span class="badge p2">P2</span></td><td>WS-шлюз передаёт в Spring весь Cookie, включая сессию NextAuth</td><td>Избыточная передача чувствительных данных</td></tr>
+    <tr><td>F-08</td><td><span class="badge p2">P2</span></td><td>Нет обновления <code>access_token</code> по <code>refresh_token</code></td><td>После истечения токена чат и REST падают до повторного входа</td></tr>
+    <tr><td>F-09</td><td><span class="badge p2">P2</span></td><td>Зависимость времени от формата <code>createdAt</code></td><td>Неверное время и разделители дат при отсутствии часового пояса</td></tr>
+    <tr><td>F-10</td><td><span class="badge p2">P2</span></td><td>Статус «На связи» показывает соединение, а не присутствие кондитера</td><td>Вводит пользователя в заблуждение</td></tr>
+    <tr><td>F-11</td><td><span class="badge p2">P2</span></td><td>Поле ввода заблокировано до подключения</td><td>Нельзя набрать черновик при «Соединение…»</td></tr>
+    <tr><td>F-12</td><td><span class="badge p2">P2</span></td><td>Нет индикатора новых сообщений при прокрутке вверх</td><td>Новое сообщение можно не заметить</td></tr>
+    <tr><td>F-13</td><td><span class="badge p2">P2</span></td><td>Нет тестов на чат-логику и схемы</td><td>Регрессии при правках незаметны</td></tr>
+    <tr><td>F-14</td><td><span class="badge p2">P2</span></td><td>Дублирование логики парсинга WS между двумя клиентами</td><td>Расхождение поведения при будущих правках</td></tr>
+    <tr><td>F-15</td><td><span class="badge p3">P3</span></td><td>Широкий CSP <code>ws: wss:</code></td><td>Ослаблена защита от подключения к чужому WS</td></tr>
+    <tr><td>F-16</td><td><span class="badge p3">P3</span></td><td>Нет rate limit в WS-шлюзе</td><td>Возможна нагрузка при злоупотреблении</td></tr>
+    <tr><td>F-17</td><td><span class="badge p3">P3</span></td><td>Upstream не закрывается, если <code>upgradeWebSocket</code> бросит исключение</td><td>Утечка соединения в редком сценарии</td></tr>
+    <tr><td>F-18</td><td><span class="badge p3">P3</span></td><td>Параметр <code>enabled</code> в <code>useChatSocket</code> не используется</td><td>Мёртвый код API</td></tr>
+    <tr><td>F-19</td><td><span class="badge p3">P3</span></td><td><code>aria-live</code> на всём логе сообщений</td><td>Скринридер может зачитывать историю целиком</td></tr>
+    <tr><td>F-20</td><td><span class="badge p3">P3</span></td><td>Textarea не растёт по высоте</td><td>Многострочное сообщение неудобно писать</td></tr>
+  </tbody>
+</table>
+
+<h2>10. Подробный разбор приоритетных проблем</h2>
+
+<div class="finding">
+  <h3>F-01 · Нет ресинхронизации после переподключения <span class="badge p1">P1</span></h3>
+  <p class="meta">Где: <code>src/components/chat/useChatSocket.ts:49-55</code>, <code>MessagesClient.tsx:57-79</code>, <code>AdminChatsClient.tsx:123-153</code></p>
+  <p><span class="label">Что не так.</span> При восстановлении соединения STOMP вызывает <code>onConnect</code>, и код заново подписывается на канал. Но история сообщений повторно не запрашивается, а очередь STOMP за время отсутствия не сохраняет пропущенные сообщения. Канал не durable.</p>
+  <p><span class="label">Когда проявляется.</span> Vercel закрывает WebSocket при лимите времени функции; мобильный браузер уходит в фон; пропал Wi-Fi; сервер перезапустился. После реконнекта пользователь видит старую ленту.</p>
+  <p><span class="label">Как исправить.</span> Дать <code>useChatSocket</code> колбэк <code>onReconnect</code> или счётчик подключений. В клиентах на его изменение увеличивать <code>reloadKey</code> (и <code>reloadRoomsKey</code> для админки). Дополнительно можно запрашивать историю с параметром «после последнего известного id», чтобы не тянуть всё.</p>
+  <pre><code>// useChatSocket: счётчик успешных подключений
+const [connectionEpoch, setConnectionEpoch] = useState(0);
+client.onConnect = () =&gt; {
+  setConnectionEpoch((n) =&gt; n + 1);
+  // ...
+};
+
+// MessagesClient: перезагрузка истории после реконнекта
+useEffect(() =&gt; {
+  if (connectionEpoch &gt; 0) setReloadKey((k) =&gt; k + 1);
+}, [connectionEpoch]);</code></pre>
+</div>
+
+<div class="finding">
+  <h3>F-02 · Нет подтверждения отправки и повторной отправки <span class="badge p1">P1</span></h3>
+  <p class="meta">Где: <code>ChatComposer.tsx:24-35</code>, <code>MessagesClient.tsx:81-84</code>, <code>AdminChatsClient.tsx:234-244</code>, <code>useChatSocket.ts:85-95</code></p>
+  <p><span class="label">Что не так.</span> <code>publish()</code> возвращает <code>true</code>, если сокет находится в состоянии <code>connected</code>. Это не значит, что сервер принял сообщение: STOMP PUBLISH без receipt не даёт подтверждения. Композер сразу очищает поле ввода, а оптимистичного сообщения в ленте нет.</p>
+  <p><span class="label">Влияние.</span> Если бэкенд отклонил сообщение (истёк токен, нет доступа к комнате, ошибка валидации), пользователь не узнает об этом и потеряет набранный текст. Повторная отправка вручную невозможна.</p>
+  <p><span class="label">Как исправить.</span> Минимум — не очищать поле до подтверждения. Лучше — ввести <code>clientMessageId</code>, показывать сообщение в состоянии «отправляется», ждать ACK от бэкенда или STOMP receipt, при таймауте помечать «не отправлено» с кнопкой «Повторить».</p>
+  <pre><code>type PendingMessage = {
+  clientId: string;
+  content: string;
+  status: "sending" | "sent" | "failed";
+};
+
+// publish с receipt
+client.watchForReceipt(receiptId, (frame) =&gt; markSent(receiptId));
+client.publish({
+  destination: "/app/chat.send",
+  body: JSON.stringify({ content, clientMessageId }),
+  headers: { receipt: receiptId },
+});</code></pre>
+</div>
+
+<div class="finding">
+  <h3>F-03 · Непрочитанные в админке: сброс только локально <span class="badge p1">P1</span></h3>
+  <p class="meta">Где: <code>AdminChatsClient.tsx:224-232</code> (<code>selectRoom</code>), <code>AdminChatsClient.tsx:103-107</code> (автовыбор), <code>AdminChatsClient.tsx:181-198</code></p>
+  <p><span class="label">Что не так.</span> При выборе диалога бейдж обнуляется только в состоянии React. Вызова API «пометить прочитанным» во фронтенде нет. Если бэкенд не помечает сообщения прочитанными при выдаче истории, после перезагрузки бейдж вернётся. Кроме того, первый диалог выбирается автоматически без вызова <code>selectRoom</code>, поэтому его бейдж локально не сбрасывается.</p>
+  <p><span class="label">Требует проверки.</span> Возможно, Spring уже помечает сообщения прочитанными на <code>GET /api/admin/chats/{id}/messages</code>. Это нужно подтвердить на бэкенде; в репозитории фронтенда такого вызова нет.</p>
+  <p><span class="label">Как исправить.</span> Явный endpoint <code>POST /api/admin/chats/{id}/read</code> (или гарантированная пометка на GET), вызывать его при выборе диалога и при получении сообщения в открытый диалог. Возвращать актуальное значение <code>unreadByAdmin</code>. Автовыбор первого диалога проводить через ту же функцию, что и клик.</p>
+</div>
+
+<div class="finding">
+  <h3>F-04 · Нет пагинации <span class="badge p1">P1</span></h3>
+  <p class="meta">Где: <code>ChatService.ts:30-64</code>, <code>ChatService.ts:66-86</code>, <code>ChatMessageList.tsx:92-165</code></p>
+  <p><span class="label">Что не так.</span> И история, и список диалогов загружаются целиком. <code>GET /api/chat/messages</code> и <code>GET /api/admin/chats/{id}/messages</code> без параметров, список комнат без страниц. Все сообщения рендерятся в DOM.</p>
+  <p><span class="label">Влияние.</span> Через несколько месяцев активной переписки страница чата начнёт заметно тормозить, а админский список будет грузить все диалоги. Особенно чувствительно на мобильных.
+  <p><span class="label">Как исправить.</span> Курсорная пагинация: <code>?beforeId=</code> для истории, <code>hasMore</code> в ответе, кнопка/автодогрузка при прокрутке вверх. Для комнат — <code>?page=</code> или курсор по <code>lastMessageAt</code>. Длинные ленты рендерить виртуализированно или хотя бы ограничить окно.</p>
+</div>
+
+<div class="finding">
+  <h3>F-05 · Жёсткий контракт WS-сообщения <span class="badge p1">P1</span></h3>
+  <p class="meta">Где: <code>src/lib/schemas/chat.ts:18-34</code>, <code>MessagesClient.tsx:35-50</code>, <code>AdminChatsClient.tsx:155-203</code></p>
+  <p><span class="label">Что не так.</span> <code>ChatMessageApiSchema</code> требует <code>roomId</code>, <code>senderId</code>, <code>senderName</code>, <code>isAdmin</code>, <code>content</code>, <code>createdAt</code>. Для REST это ожидаемо. Для WS тот же объект без конверта: если бэкенд шлёт, например, <code>{ type, payload }</code> или не включает <code>roomId</code> в пользовательскую очередь, сообщение не пройдёт <code>safeParse</code> и будет молча проигнорировано (только <code>console.error</code>).</p>
+  <p><span class="label">Как исправить.</span> Завести отдельную схему для WS-кадра, согласовать её с Spring и закрепить контрактным тестом. На невалидный кадр показывать ненавязчивое уведомление «Не удалось отобразить сообщение» и логировать в мониторинг, а не только в консоль. Опциональные поля делать <code>nullish</code> с безопасными значениями по умолчанию, если это допустимо контрактом.</p>
+</div>
+
+<div class="finding">
+  <h3>F-06 · Опечатка <code>warp-break-word</code> <span class="badge p2">P2</span></h3>
+  <p class="meta">Где: <code>ChatMessageList.tsx:146</code></p>
+  <p><span class="label">Что не так.</span> В Tailwind нет класса <code>warp-break-word</code>; правильный вариант — <code>break-words</code> (или <code>wrap-break-word</code> в новых версиях, в зависимости от набора утилит). Сейчас класс просто не генерируется, поэтому длинные слова без пробелов (URL, токены) могут вылезать за пределы пузыря.</p>
+  <p><span class="label">Как исправить.</span> Заменить на <code>break-words</code> и проверить в браузере сообщением из 200 символов без пробелов.</p>
+</div>
+
+<div class="finding">
+  <h3>F-07 · В Spring уходит весь Cookie, включая сессию NextAuth <span class="badge p2">P2</span></h3>
+  <p class="meta">Где: <code>src/app/api/ws/route.ts:138-146</code></p>
+  <p><span class="label">Что не так.</span> Заголовок <code>Cookie</code> целиком копируется в upstream-соединение. В нём может быть не только <code>access_token</code>/<code>refresh_token</code>, но и сессионная cookie NextAuth. Бэкенду нужен только токен доступа.
+  <p><span class="label">Как исправить.</span> Отфильтровать cookie по имени: собрать строку только из <code>access_token</code> (и <code>refresh_token</code>, если Spring его действительно использует при рукопожатии). Это уменьшает поверхность утечки.</p>
+  <pre><code>const authCookie = cookie
+  .split(";")
+  .map((part) =&gt; part.trim())
+  .filter((part) =&gt; part.startsWith("access_token="))
+  .join("; ");</code></pre>
+</div>
+
+<div class="finding">
+  <h3>F-08 · Нет обновления access_token <span class="badge p2">P2</span></h3>
+  <p class="meta">Где: <code>src/auth.ts:124-130</code>, <code>src/lib/backendAuth.ts:52-76</code></p>
+  <p><span class="label">Что не так.</span> <code>refresh_token</code> сохраняется и пересылается, но кода, который обменивает его на новый <code>access_token</code>, в проекте нет. Когда токен доступа истечёт, REST-запросы и WebSocket начнут получать отказ, хотя сессия NextAuth может ещё считаться активной.</p>
+  <p><span class="label">Требует проверки.</span> Срок жизни <code>access_token</code> задаётся бэкендом. Если он длинный, проблема редкая; если короткий — чат перестанет работать в течение сессии.</p>
+  <p><span class="label">Как исправить.</span> Обновлять токен на сервере при 401 или по истечении, используя <code>refresh_token</code>, и перезаписывать cookie. Для WS клиент должен после обновления переподключиться. Либо явно документировать, что сессия живёт до истечения access_token.</p>
+</div>
+
+<div class="finding">
+  <h3>F-09 · Часовой пояс <code>createdAt</code> <span class="badge p2">P2</span></h3>
+  <p class="meta">Где: <code>src/lib/chat.ts:3-7</code>, <code>ChatMessageList.tsx:19-46</code>, <code>AdminChatsClient.tsx:46-55</code></p>
+  <p><span class="label">Что не так.</span> Везде используется <code>new Date(value)</code>. Если бэкенд присылает строку без часового пояса (<code>2026-12-21T14:00:00</code>), браузер трактует её как локальное время, а не UTC. Тогда время сообщений и разделители «Сегодня/Вчера» могут съезжать на несколько часов.
+  <p><span class="label">Как исправить.</span> Зафиксировать в контракте ISO 8601 с зоной (<code>Z</code> или смещение). На клиенте можно валидировать наличие зоны и логировать нарушение. Форматирование уже локализовано через <code>Intl.DateTimeFormat("ru-RU")</code>.</p>
+</div>
+
+<div class="finding">
+  <h3>F-10 · «На связи» означает не то, что думает пользователь <span class="badge p2">P2</span></h3>
+  <p class="meta">Где: <code>MessagesClient.tsx:118-132</code>, <code>AdminChatsClient.tsx:352-366</code></p>
+  <p><span class="label">Что не так.</span> Бейдж отражает <code>isConnected</code> WebSocket-клиента, то есть соединение браузера с сервером. Он не означает, что кондитер или покупатель сейчас онлайн и прочитает сообщение.
+  <p><span class="label">Как исправить.</span> Переименовать в «Чат подключён» / «Соединение…» или добавить отдельный индикатор присутствия, если бэкенд его отдаёт.</p>
+</div>
+
+<div class="finding">
+  <h3>F-11 · Поле ввода заблокировано до подключения <span class="badge p2">P2</span></h3>
+  <p class="meta">Где: <code>ChatComposer.tsx:58-71</code>, <code>MessagesClient.tsx:181-185</code>, <code>AdminChatsClient.tsx:418-422</code></p>
+  <p><span class="label">Что не так.</span> При <code>disabled={!isConnected}</code> нельзя даже набрать черновик, пока идёт подключение или реконнект. При обрыве текст, который пользователь печатал, остаётся в состоянии, но поле недоступно.
+  <p><span class="label">Как исправить.</span> Разрешить ввод всегда, блокировать только кнопку отправки. При отправке без соединения показывать понятную ошибку и сохранять текст.</p>
+</div>
+
+<div class="finding">
+  <h3>F-12 · Нет индикатора новых сообщений <span class="badge p2">P2</span></h3>
+  <p class="meta">Где: <code>ChatMessageList.tsx:62-75</code></p>
+  <p><span class="label">Что не так.</span> Автоскролл намеренно не срабатывает, если пользователь прокрутил вверх. Но никакого признака «есть новое сообщение» нет: лента просто пополняется ниже.
+  <p><span class="label">Как исправить.</span> Считать число новых сообщений, пока пользователь не у низа, показывать плашку «Новые сообщения ↓» с прокруткой по клику.</p>
+</div>
+
+<div class="finding">
+  <h3>F-13 · Нет тестов на чат <span class="badge p2">P2</span></h3>
+  <p class="meta">Где: <code>package.json:8</code> (<code>npm test</code> запускает <code>src/domain/*.test.mts</code>), в наличии только <code>pricing.test.mts</code></p>
+  <p><span class="label">Что не так.</span> <code>mergeChatMessages</code>, <code>sortChatRooms</code>, Zod-схемы и нормализация дат не покрыты тестами. Это чистые функции, которые легко проверить встроенным <code>node:test</code>.
+  <p><span class="label">Как исправить.</span> Добавить <code>src/domain/chat.test.mts</code>: дубликаты по id, неверные даты, пустой список, сортировка комнат, <code>null</code> в необязательных полях, строковые id и булевы варианты. Отдельно — тест WS-кадра после согласования контракта.</p>
+</div>
+
+<div class="finding">
+  <h3>F-14 · Дублирование разбора WS-сообщений <span class="badge p2">P2</span></h3>
+  <p class="meta">Где: <code>MessagesClient.tsx:35-50</code>, <code>AdminChatsClient.tsx:155-171</code></p>
+  <p><span class="label">Что не так.</span> Два почти одинаковых блока «JSON.parse → safeParse → console.error». При изменении схемы легко поправить только один.
+  <p><span class="label">Как исправить.</span> Вынести в <code>src/lib/chat.ts</code> функцию <code>parseChatFrame(frame.body): ChatMessage | null</code> и использовать в обоих клиентах.</p>
+</div>
+
+<h3>Мелкие пункты P3</h3>
+<table class="registry">
+  <thead><tr><th>ID</th><th>Суть</th><th>Рекомендация</th></tr></thead>
+  <tbody>
+    <tr><td>F-15</td><td>CSP разрешает <code>ws:</code>/<code>wss:</code> на любой хост.</td><td>Сузить до <code>'self'</code> и конкретного домена WS, если он внешний. Комментарий в <code>next.config.ts</code> объясняет, почему расширили для Firefox.</td></tr>
+    <tr><td>F-16</td><td>Нет ограничения соединений/сообщений в шлюзе.</td><td>Ограничить на бэкенде и, при необходимости, на Vercel/Nginx. 256 КБ на кадр уже есть.</td></tr>
+    <tr><td>F-17</td><td>Если <code>upgradeWebSocket</code> бросит исключение, upstream не закрывается.</td><td>Обернуть в <code>try/catch</code> и вызывать <code>upstream.terminate()</code>.</td></tr>
+    <tr><td>F-18</td><td><code>enabled</code> в <code>useChatSocket</code> объявлен, но нигде не передаётся.</td><td>Использовать по назначению или удалить.</td></tr>
+    <tr><td>F-19</td><td><code>aria-live</code> на всём логе.</td><td>Оставить live-регион только для новых сообщений, не для истории.</td></tr>
+    <tr><td>F-20</td><td>Textarea фиксированной высоты.</td><td>Автоувеличение высоты до <code>max-h-32</code>.</td></tr>
+  </tbody>
+</table>
+
+<h2>11. Рекомендуемый план исправлений</h2>
+
+<h3>Этап 1 · Надёжность доставки (P1)</h3>
+<ol>
+  <li>F-01: ресинхронизация истории и списка диалогов после реконнекта.</li>
+  <li>F-02: подтверждение отправки, состояние «отправляется/не отправлено», повтор.</li>
+  <li>F-05: согласовать WS-контракт с бэкендом, отдельная схема, контрактный тест.</li>
+  <li>F-03: подтвердить семантику непрочитанных на бэкенде и добавить явную отметку.</li>
+</ol>
+
+<h3>Этап 2 · Масштабирование (P1/P2)</h3>
+<ol>
+  <li>F-04: пагинация истории и диалогов, <code>hasMore</code>, загрузка старых сообщений.</li>
+  <li>F-13: тесты на <code>mergeChatMessages</code>, <code>sortChatRooms</code>, схемы.</li>
+  <li>F-14: вынести общий парсер WS-кадра.</li>
+</ol>
+
+<h3>Этап 3 · Безопасность и UX (P2/P3)</h3>
+<ol>
+  <li>F-07: фильтрация Cookie в WS-шлюзе.</li>
+  <li>F-08: обновление access_token или явное ограничение сессии.</li>
+  <li>F-06: исправить класс; F-09: зафиксировать формат даты.</li>
+  <li>F-10, F-11, F-12: тексты статуса, ввод при реконнекте, плашка новых сообщений.</li>
+  <li>F-15–F-20: мелкие улучшения по мере времени.</li>
+</ol>
+
+<div class="info">
+  <p><strong>Критерий готовности этапа 1:</strong> при обрыве соединения на 30 секунд и последующем восстановлении лента покупателя и админа догружает пропущенные сообщения без перезагрузки страницы; отправленное сообщение либо получает подтверждение, либо явно помечается как неотправленное с возможностью повтора.</p>
+</div>
+
+<h2>12. Чек-лист проверки после исправлений</h2>
+
+<table>
+  <thead><tr><th>Сценарий</th><th>Ожидаемо</th></tr></thead>
+  <tbody>
+    <tr><td>Покупатель и админ в двух браузерах, обмен сообщениями</td><td>Оба видят сообщения без перезагрузки, имена и время корректны</td></tr>
+    <tr><td>Отключить сеть на 30 секунд, отправить сообщение с другой стороны, включить сеть</td><td>После реконнекта пропущенное сообщение появляется (F-01)</td></tr>
+    <tr><td>Отправить сообщение при истёкшем токене</td><td>Понятная ошибка, текст не потерян, есть повтор (F-02/F-08)</td></tr>
+    <tr><td>Переключить диалог в админке и перезагрузить страницу</td><td>Бейдж непрочитанных не возвращается (F-03)</td></tr>
+    <tr><td>Длинная переписка (100+ сообщений)</td><td>История грузится частями, скролл не тормозит (F-04)</td></tr>
+    <tr><td>WS-сообщение минимального допустимого контракта</td><td>Отображается, а не молча отбрасывается (F-05)</td></tr>
+    <tr><td>Сообщение из 200 символов без пробелов</td><td>Не вылезает за пузырь (F-06)</td></tr>
+    <tr><td>Переход на <code>/admin/chats</code> без прав администратора</td><td>Редирект на <code>/</code>, Server Actions тоже отказывают</td></tr>
+    <tr><td>WS-запрос с чужим Origin</td><td><code>403</code></td></tr>
+    <tr><td>WS-запрос без <code>access_token</code></td><td><code>401</code></td></tr>
+    <tr><td>Бэкенд недоступен</td><td>Ошибка истории с «Повторить», баннер соединения, чат не падает</td></tr>
+    <tr><td>Быстрое переключение диалогов A → B → A</td><td>Не показываются сообщения чужого диалога (защита <code>isCurrent</code>)</td></tr>
+    <tr><td>Мобильный экран 375 px</td><td>Композер и лента не выходят за экран, админ-список доступен</td></tr>
+    <tr><td>Скринридер</td><td>Новые сообщения анонсируются, история при загрузке не зачитывается целиком (F-19)</td></tr>
+  </tbody>
+</table>
+
+<p class="small muted">Команды для регрессии: <code>npm run lint</code>, <code>npx tsc --noEmit</code>, <code>npm test</code>, <code>npm run build</code>. Для проверки именно Vercel-шлюза документация рекомендует <code>npx vercel@latest dev</code>, а не <code>next dev</code>.</p>
+
+<h2>13. Ограничения аудита</h2>
+
+<ul>
+  <li><strong>Бэкенд не входит в репозиторий.</strong> Поведение Spring (пометка прочитанным, эхо собственных сообщений, формат WS-кадра, срок жизни токена) выведено из фронтенд-кода и отмечено как «требует проверки». Это нельзя подтвердить статическим анализом фронтенда.</li>
+  <li><strong>Нет доступа к продакшену.</strong> Аудит не включал живые соединения, нагрузку и реальные ответы API.</li>
+  <li><strong>Секреты не исследовались.</strong> Содержимое <code>.env</code> и <code>.env.local</code> не раскрывалось; значения переменных не анализировались.</li>
+  <li><strong>Проверенные команды:</strong> <code>npx tsc --noEmit</code> — без ошибок; <code>npx eslint</code> по файлам чата, WS-маршруту, сервису и схемам — без замечаний.</li>
+  <li><strong>Что не проверялось инструментально:</strong> визуальный рендеринг, реальный STOMP-обмен, поведение на мобильных, доступность со скринридером.</li>
+</ul>
+
+<div class="ok">
+  <p><strong>Итог:</strong> архитектура чата разумная и аккуратно встроена в Next.js. Основная работа нужна не в переписывании, а в надёжности доставки (ресинхронизация, подтверждения), согласовании контракта с бэкендом и пагинации. Это локальные, хорошо изолированные доработки в <code>useChatSocket</code>, двух клиентах и <code>ChatService</code>.</p>
+</div>
+
+</body>
+</html>
