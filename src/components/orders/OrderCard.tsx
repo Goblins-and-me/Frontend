@@ -3,11 +3,10 @@ import { CalendarDays } from "lucide-react";
 import Image from "next/image";
 
 
-const dateTimeFormatter = new Intl.DateTimeFormat("ru-RU", {
+const dateFormatter = new Intl.DateTimeFormat("ru-RU", {
   day: "numeric",
   month: "long",
-  hour: "2-digit",
-  minute: "2-digit",
+  year: "numeric",
   timeZone: "Europe/Minsk",
 });
 
@@ -83,9 +82,11 @@ export default function OrderCard({
               <CalendarDays aria-hidden="true" size={17} />
             </span>
             <div className="grid min-w-0 gap-1">
-              <span className="text-xs font-semibold text-brand-muted">Будет готов</span>
+              <span className="text-xs font-semibold text-brand-muted">
+                Дата самовывоза
+              </span>
               <strong className="text-sm leading-snug text-brand-secondary">
-                {dateTimeFormatter.format(new Date(order.readyAt))}
+                {dateFormatter.format(new Date(order.readyAt))}
               </strong>
             </div>
           </div>

@@ -17,6 +17,8 @@ interface CalendarProps {
   ordersByDate?: AdminOrdersByDate;
   /** Фактическая занятость по датам; источник — бэкенд, а не константы. */
   occupancyByDate?: Record<string, number>;
+  availabilityLoaded?: boolean;
+  availabilityError?: boolean;
   /** Нерабочие даты в формате YYYY-MM-DD (из /api/days-off). */
   daysOff?: string[];
 }
@@ -62,6 +64,8 @@ type CalendarBodyProps = {
   isAdminOrdersView: boolean;
   adminOrdersByDate: AdminOrdersByDate;
   occupancy: Record<string, number>;
+  availabilityLoaded: boolean;
+  availabilityError: boolean;
   dayOffDates: Set<string>;
   selectedDate: string;
   setSelectedDate: (date: string) => void;
@@ -78,6 +82,8 @@ function CalendarBody({
   isAdminOrdersView,
   adminOrdersByDate,
   occupancy,
+  availabilityLoaded,
+  availabilityError,
   dayOffDates,
   selectedDate,
   setSelectedDate,
@@ -111,7 +117,7 @@ function CalendarBody({
   const selectedOrders = adminOrdersByDate[selectedDate] ?? [];
   const selectedOccupancy = occupancy[selectedDate] ?? 0;
   const isSelectedDayOff = !isAdminOrdersView && dayOffDates.has(selectedDate);
-  const selectedAvailability = isSelectedDayOff
+  const selectedAvailability = isSelectedDayOff || !availabilityLoaded
     ? 0
     : dailyCapacity - selectedOccupancy;
   const isPreviousMonthDisabled =
@@ -197,10 +203,11 @@ function CalendarBody({
             const isFullyBooked = !isAdminOrdersView && occupied >= dailyCapacity;
             const isDisabled =
               !isCurrentMonth ||
-              (!isAdminOrdersView && (isPast || isFullyBooked || isDayOff));
+              (!isAdminOrdersView &&
+                (isPast || !availabilityLoaded || isFullyBooked || isDayOff));
             const dayLabel = isAdminOrdersView
               ? `${date.getDate()} ${date.toLocaleDateString("ru-RU", { month: "long" })}${isToday ? ", сегодня" : ""}: ${formatOrderCount(orderCount)}`
-              : `${date.getDate()} ${date.toLocaleDateString("ru-RU", { month: "long" })}${isToday ? ", сегодня" : ""}: ${isDayOff ? "выходной" : `занято ${occupied} из ${dailyCapacity}, свободно ${dailyCapacity - occupied} из ${dailyCapacity}`}${isPast ? ", дата прошла" : ""}`;
+              : `${date.getDate()} ${date.toLocaleDateString("ru-RU", { month: "long" })}${isToday ? ", сегодня" : ""}: ${!availabilityLoaded ? "занятость не загружена" : isDayOff ? "выходной" : `занято ${occupied} из ${dailyCapacity}, свободно ${dailyCapacity - occupied} из ${dailyCapacity}`}${isPast ? ", дата прошла" : ""}`;
 
             return (
               <div
@@ -238,7 +245,11 @@ function CalendarBody({
                         : "text-calendar-free"
                   }`}
                 >
-                  {isAdminOrdersView ? orderCount : isDayOff ? "—" : `${occupied}/${dailyCapacity}`}
+                  {isAdminOrdersView
+                    ? orderCount
+                    : !availabilityLoaded || isDayOff
+                      ? "—"
+                      : `${occupied}/${dailyCapacity}`}
                 </span>
               </div>
             );
@@ -254,8 +265,18 @@ function CalendarBody({
           {isAdminOrdersView ? "Есть заказы" : "Выбрано"}
         </span>
         <span className="flex items-center gap-2">
-          <span className="size-2.5 rounded-full bg-calendar-free" />
-          {isAdminOrdersView ? "Нет заказов" : "Есть места"}
+          <span
+            className={`size-2.5 rounded-full ${
+              isAdminOrdersView || availabilityLoaded
+                ? "bg-calendar-free"
+                : "bg-separators"
+            }`}
+          />
+          {isAdminOrdersView
+            ? "Нет заказов"
+            : availabilityLoaded
+              ? "Есть места"
+              : "Нет данных"}
         </span>
         {!isAdminOrdersView && (
           <span className="flex items-center gap-2">
@@ -351,7 +372,13 @@ function CalendarBody({
       ) : (
         <>
           <div className="mt-3 rounded-2xl border border-border bg-white px-4 py-3 text-center text-xs text-second">
-            {isSelectedDayOff ? (
+            {!availabilityLoaded ? (
+              <span className="font-bold text-main">
+                {availabilityError
+                  ? "Не удалось проверить занятость дат"
+                  : "Проверяем занятость дат…"}
+              </span>
+            ) : isSelectedDayOff ? (
               <span className="font-bold text-main">
                 В этот день приём заказов закрыт
               </span>
@@ -372,7 +399,7 @@ function CalendarBody({
                 onSelect?.(selectedDate);
                 onClose?.();
               }}
-              disabled={selectedAvailability === 0}
+              disabled={!availabilityLoaded || selectedAvailability === 0}
               className="min-h-11 rounded-xl bg-accent px-4 text-sm font-bold text-white transition-colors hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Подтвердить дату
@@ -390,6 +417,8 @@ export default function Calendar({
   selectedDate: controlledSelectedDate,
   ordersByDate,
   occupancyByDate,
+  availabilityLoaded = true,
+  availabilityError = false,
   daysOff,
 }: CalendarProps) {
   const titleId = useId();
@@ -409,6 +438,8 @@ export default function Calendar({
       isAdminOrdersView={isAdminOrdersView}
       adminOrdersByDate={ordersByDate ?? {}}
       occupancy={occupancyByDate ?? {}}
+      availabilityLoaded={availabilityLoaded}
+      availabilityError={availabilityError}
       dayOffDates={new Set(daysOff ?? [])}
       selectedDate={selectedDate}
       setSelectedDate={setSelectedDate}
