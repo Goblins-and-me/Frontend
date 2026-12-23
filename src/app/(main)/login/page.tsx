@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { signIn } from "next-auth/react";
 
@@ -22,7 +21,6 @@ function getCallbackUrl(): string {
 }
 
 export default function LoginPage() {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -40,13 +38,20 @@ export default function LoginPage() {
         email,
         password,
         redirect: false,
+        redirectTo: getCallbackUrl(),
       });
 
-      if (result?.ok) {
-        router.replace(getCallbackUrl());
-        router.refresh();
+      if (result?.ok && !result.error) {
+        window.location.assign(getCallbackUrl());
       } else {
-        setError("Проверьте email и пароль и попробуйте ещё раз.");
+        const isInvalidCredentials =
+          result?.error === "CredentialsSignin" ||
+          result?.code === "credentials";
+        setError(
+          isInvalidCredentials
+            ? "Неверный email или пароль. Проверьте данные и попробуйте ещё раз."
+            : "Не удалось войти. Проверьте email и пароль.",
+        );
       }
     } catch {
       setError("Не удалось выполнить вход. Попробуйте ещё раз.");
@@ -80,11 +85,13 @@ export default function LoginPage() {
           <label className="grid gap-2 text-sm font-bold text-brand-secondary">
             <span>Email</span>
             <input
-              className="h-12 w-full rounded-xl border border-brand-border bg-brand-surface px-3.5 text-sm font-normal text-brand-ink outline-none transition placeholder:text-brand-quiet focus:border-brand-outline focus:ring-4 focus:ring-brand-outline/15"
+              className="h-12 w-full rounded-xl border border-brand-border bg-brand-surface px-3.5 text-sm font-normal text-brand-ink outline-none transition placeholder:text-brand-quiet focus:border-brand-outline focus:ring-4 focus:ring-brand-outline/15 aria-invalid:border-rose-500"
               type="email"
               name="email"
               autoComplete="email"
               placeholder="name@example.com"
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? "login-error" : undefined}
               required
             />
           </label>
@@ -92,17 +99,24 @@ export default function LoginPage() {
           <label className="grid gap-2 text-sm font-bold text-brand-secondary">
             <span>Пароль</span>
             <input
-              className="h-12 w-full rounded-xl border border-brand-border bg-brand-surface px-3.5 text-sm font-normal text-brand-ink outline-none transition placeholder:text-brand-quiet focus:border-brand-outline focus:ring-4 focus:ring-brand-outline/15"
+              className="h-12 w-full rounded-xl border border-brand-border bg-brand-surface px-3.5 text-sm font-normal text-brand-ink outline-none transition placeholder:text-brand-quiet focus:border-brand-outline focus:ring-4 focus:ring-brand-outline/15 aria-invalid:border-rose-500"
               type="password"
               name="password"
               autoComplete="current-password"
               placeholder="Введите пароль"
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? "login-error" : undefined}
               required
             />
           </label>
 
           {error && (
-            <p className="m-0 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm leading-relaxed text-rose-800" role="alert">
+            <p
+              id="login-error"
+              className="m-0 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm leading-relaxed text-rose-800"
+              role="alert"
+              aria-live="polite"
+            >
               {error}
             </p>
           )}

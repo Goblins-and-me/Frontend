@@ -1,12 +1,17 @@
 "use client";
 
 import { Send } from "lucide-react";
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 
 const MAX_LENGTH = 2000;
 
 type ChatComposerProps = {
-  onSend: (content: string) => boolean;
+  onSend: (content: string) => boolean | Promise<boolean>;
   disabled?: boolean;
   placeholder?: string;
 };
@@ -18,31 +23,51 @@ export default function ChatComposer({
 }: ChatComposerProps) {
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [isSending, setIsSending] = useState(false);
+  const isSendingRef = useRef(false);
 
-  const canSend = value.trim().length > 0 && !disabled;
+  const canSend = value.trim().length > 0 && !disabled && !isSending;
 
-  function submit() {
+  async function submit() {
     const content = value.trim();
-    if (!content || disabled) return;
+    if (!content || disabled || isSendingRef.current) return;
 
-    if (!onSend(content)) {
-      setError("Сообщение не отправлено: нет соединения с чатом.");
-      return;
+    isSendingRef.current = true;
+    setIsSending(true);
+    setError(null);
+
+    try {
+      if (!(await onSend(content))) {
+        setError(
+          "Сервер не подтвердил отправку. Текст сохранён — попробуйте ещё раз.",
+        );
+        return;
+      }
+
+      setValue("");
+    } catch (sendError) {
+      console.error("Не удалось отправить сообщение чата.", sendError);
+      setError("Не удалось отправить сообщение. Текст сохранён — попробуйте ещё раз.");
+    } finally {
+      isSendingRef.current = false;
+      setIsSending(false);
     }
 
-    setValue("");
-    setError(null);
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    submit();
+    void submit();
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
       event.preventDefault();
-      submit();
+      void submit();
     }
   }
 
@@ -65,8 +90,14 @@ export default function ChatComposer({
           onKeyDown={handleKeyDown}
           maxLength={MAX_LENGTH}
           rows={1}
-          disabled={disabled}
-          placeholder={disabled ? "Подключение к чату…" : placeholder}
+          disabled={disabled || isSending}
+          placeholder={
+            isSending
+              ? "Ожидаем подтверждение отправки…"
+              : disabled
+                ? "Подключение к чату…"
+                : placeholder
+          }
           className="max-h-32 min-h-11 w-full resize-none rounded-xl border border-brand-border bg-white px-3.5 py-2.5 text-sm leading-6 text-brand-ink outline-none transition placeholder:text-brand-quiet focus:border-brand-outline focus:ring-4 focus:ring-brand-outline/15 disabled:cursor-not-allowed disabled:bg-screen disabled:text-brand-quiet"
         />
 
@@ -81,12 +112,14 @@ export default function ChatComposer({
       </div>
 
       <div className="mt-1.5 flex items-center justify-between gap-3">
-        <span className="text-[11px] text-brand-quiet">
-          Enter — отправить, Shift+Enter — новая строка
-        </span>
         {value.length > 0 && (
           <span className="text-[11px] text-brand-quiet">
             {value.length}/{MAX_LENGTH}
+          </span>
+        )}
+        {isSending && (
+          <span className="text-[11px] text-brand-quiet" role="status">
+            Отправка…
           </span>
         )}
       </div>

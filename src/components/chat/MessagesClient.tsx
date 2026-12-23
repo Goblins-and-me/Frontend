@@ -2,7 +2,7 @@
 
 import type { IMessage } from "@stomp/stompjs";
 import { RefreshCw, Sparkles } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { loadMyChatMessages } from "@/app/(main)/messages/actions";
 import { mergeChatMessages } from "@/lib/chat";
@@ -11,6 +11,15 @@ import type { ChatMessage } from "@/types/chat";
 import ChatComposer from "./ChatComposer";
 import ChatMessageList from "./ChatMessageList";
 import { useChatSocket } from "./useChatSocket";
+
+const SEND_CONFIRMATION_TIMEOUT_MS = 10_000;
+
+type PendingSend = {
+  content: string;
+  knownMessageIds: Set<number>;
+  resolve: (confirmed: boolean) => void;
+  timeoutId: ReturnType<typeof setTimeout>;
+};
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error && error.message
@@ -31,6 +40,7 @@ export default function MessagesClient({
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const pendingSendRef = useRef<PendingSend | null>(null);
 
   const handleSocketMessage = useCallback((frame: IMessage) => {
     try {
@@ -43,11 +53,25 @@ export default function MessagesClient({
         return;
       }
 
-      setMessages((current) => mergeChatMessages(current, [parsed.data]));
+      const pendingSend = pendingSendRef.current;
+      const message = parsed.data;
+      if (
+        pendingSend &&
+        message.senderId === Number(currentUserId) &&
+        !message.isAdmin &&
+        message.content === pendingSend.content &&
+        !pendingSend.knownMessageIds.has(message.id)
+      ) {
+        clearTimeout(pendingSend.timeoutId);
+        pendingSendRef.current = null;
+        pendingSend.resolve(true);
+      }
+
+      setMessages((current) => mergeChatMessages(current, [message]));
     } catch (error) {
       console.error("Получено некорректное сообщение чата.", error);
     }
-  }, []);
+  }, [currentUserId]);
 
   const { isConnected, connectionError, publish } = useChatSocket({
     destination: "/user/queue/messages",
@@ -79,8 +103,49 @@ export default function MessagesClient({
   }, [reloadKey]);
 
   const sendMessage = useCallback(
-    (content: string) => publish("/app/chat.send", { content }),
-    [publish],
+    (content: string) =>
+      new Promise<boolean>((resolve, reject) => {
+        let pendingSend: PendingSend | null = null;
+        const timeoutId = setTimeout(() => {
+          if (pendingSend && pendingSendRef.current === pendingSend) {
+            pendingSendRef.current = null;
+            resolve(false);
+          }
+        }, SEND_CONFIRMATION_TIMEOUT_MS);
+
+        pendingSend = {
+          content,
+          knownMessageIds: new Set(messages.map((message) => message.id)),
+          resolve,
+          timeoutId,
+        };
+        pendingSendRef.current = pendingSend;
+
+        try {
+          if (!publish("/app/chat.send", { content })) {
+            clearTimeout(pendingSend.timeoutId);
+            pendingSendRef.current = null;
+            resolve(false);
+          }
+        } catch (error) {
+          clearTimeout(pendingSend.timeoutId);
+          pendingSendRef.current = null;
+          reject(error);
+        }
+      }),
+    [messages, publish],
+  );
+
+  useEffect(
+    () => () => {
+      const pendingSend = pendingSendRef.current;
+      if (!pendingSend) return;
+
+      clearTimeout(pendingSend.timeoutId);
+      pendingSendRef.current = null;
+      pendingSend.resolve(false);
+    },
+    [],
   );
 
   return (

@@ -30,6 +30,15 @@ const roomDateFormatter = new Intl.DateTimeFormat("ru-RU", {
   day: "numeric",
   month: "short",
 });
+const SEND_CONFIRMATION_TIMEOUT_MS = 10_000;
+
+type PendingSend = {
+  roomId: number;
+  content: string;
+  knownMessageIds: Set<number>;
+  resolve: (confirmed: boolean) => void;
+  timeoutId: ReturnType<typeof setTimeout>;
+};
 
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -78,6 +87,7 @@ export default function AdminChatsClient({
 
   const selectedRoomIdRef = useRef<number | null>(null);
   const knownRoomIdsRef = useRef<Set<number>>(new Set());
+  const pendingSendRef = useRef<PendingSend | null>(null);
 
   useEffect(() => {
     selectedRoomIdRef.current = selectedRoomId;
@@ -171,6 +181,20 @@ export default function AdminChatsClient({
     }
 
     const message = parsed.data;
+    const pendingSend = pendingSendRef.current;
+    if (
+      pendingSend &&
+      message.roomId === pendingSend.roomId &&
+      message.senderId === Number(currentUserId) &&
+      message.isAdmin &&
+      message.content === pendingSend.content &&
+      !pendingSend.knownMessageIds.has(message.id)
+    ) {
+      clearTimeout(pendingSend.timeoutId);
+      pendingSendRef.current = null;
+      pendingSend.resolve(true);
+    }
+
     const isSelected = selectedRoomIdRef.current === message.roomId;
 
     if (!knownRoomIdsRef.current.has(message.roomId)) {
@@ -200,7 +224,7 @@ export default function AdminChatsClient({
     if (isSelected) {
       setMessages((current) => mergeChatMessages(current, [message]));
     }
-  }, []);
+  }, [currentUserId]);
 
   const { isConnected, connectionError, publish } = useChatSocket({
     destination: "/topic/admin.chats",
@@ -235,12 +259,55 @@ export default function AdminChatsClient({
     (content: string) => {
       if (selectedRoomId === null) return false;
 
-      return publish("/app/admin.chat.reply", {
-        roomId: selectedRoomId,
-        content,
+      return new Promise<boolean>((resolve, reject) => {
+        let pendingSend: PendingSend | null = null;
+        const timeoutId = setTimeout(() => {
+          if (pendingSend && pendingSendRef.current === pendingSend) {
+            pendingSendRef.current = null;
+            resolve(false);
+          }
+        }, SEND_CONFIRMATION_TIMEOUT_MS);
+
+        pendingSend = {
+          roomId: selectedRoomId,
+          content,
+          knownMessageIds: new Set(messages.map((message) => message.id)),
+          resolve,
+          timeoutId,
+        };
+        pendingSendRef.current = pendingSend;
+
+        try {
+          if (
+            !publish("/app/admin.chat.reply", {
+              roomId: selectedRoomId,
+              content,
+            })
+          ) {
+            clearTimeout(timeoutId);
+            pendingSendRef.current = null;
+            resolve(false);
+          }
+        } catch (error) {
+          clearTimeout(timeoutId);
+          pendingSendRef.current = null;
+          reject(error);
+        }
       });
     },
-    [publish, selectedRoomId],
+    [messages, publish, selectedRoomId],
+  );
+
+  useEffect(
+    () => () => {
+      const pendingSend = pendingSendRef.current;
+      if (!pendingSend) return;
+
+      clearTimeout(pendingSend.timeoutId);
+      pendingSendRef.current = null;
+      pendingSend.resolve(false);
+    },
+    [],
   );
 
   return (

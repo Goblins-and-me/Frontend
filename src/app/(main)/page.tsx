@@ -148,7 +148,7 @@ export default function Home() {
               {filteredCakes.map((cake) => (
                 <Link
                   href={cake.link}
-                  className="group overflow-hidden rounded-2xl border border-brand-border bg-brand-surface transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg"
+                  className="group flex h-full flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-surface transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg"
                   key={cake.link}
                 >
                   <div className="relative h-44 overflow-hidden bg-brand-soft max-phone:h-48">
@@ -160,14 +160,22 @@ export default function Home() {
                       className="object-cover object-center transition-transform duration-200 group-hover:scale-105"
                     />
                   </div>
-                  <div className="p-4">
-                    <h3 className="text-base font-bold text-brand-ink">{cake.name}</h3>
-                    <p className="mt-1 text-sm font-bold text-brand-highlight">
+                  <div className="flex flex-1 flex-col p-4">
+                    <h3 className="h-12 overflow-hidden text-base font-bold leading-6 text-brand-ink">
+                      {cake.name}
+                    </h3>
+                    <p className="mt-1 h-5 text-sm font-bold leading-5 text-brand-highlight">
                       от {cake.price} BYN
                     </p>
-                    <p className="mt-1 text-xs leading-relaxed text-brand-muted">
-                      {cake.description}
-                    </p>
+                    <div className="relative mt-1 h-10 overflow-hidden">
+                      <p className="text-xs leading-5 text-brand-muted">
+                        {cake.description}
+                      </p>
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-b from-transparent to-brand-surface"
+                      />
+                    </div>
                   </div>
                 </Link>
               ))}
